@@ -2559,7 +2559,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const canAccessModule = (moduleId: string): boolean => {
     if (!currentUser) return false;
-    if (moduleId === 'mi_perfil') return true;
+    if (moduleId === 'mi_perfil' || moduleId === 'manual_usuario') return true;
     if (hasFullAccess(currentUser)) return true;
     return getAllowedModulesForUser(currentUser).includes(moduleId as AppModuleId);
   };
@@ -2602,7 +2602,11 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setActiveRoleState(targetRole);
       }
       const allowed = getAllowedModulesForUser(currentUser);
-      if (activeView !== 'mi_perfil' && !allowed.includes(activeView as AppModuleId)) {
+      if (
+        activeView !== 'mi_perfil' &&
+        activeView !== 'manual_usuario' &&
+        !allowed.includes(activeView as AppModuleId)
+      ) {
         setActiveView(allowed[0] || 'mi_perfil');
       }
     }

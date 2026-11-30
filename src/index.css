@@ -23,6 +23,7 @@
   --color-af-gold-200: #efe1c2;
 
   --color-af-black: #000000;
+  --font-serif: "Playfair Display", Georgia, Cambria, "Times New Roman", Times, serif;
 }
 
 html, body {

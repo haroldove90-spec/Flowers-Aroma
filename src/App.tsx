@@ -28,6 +28,7 @@ import { BitacoraView } from './components/bitacora/BitacoraView';
 import { FoliarApplicationsView } from './components/foliar/FoliarApplicationsView';
 import { ProfileView } from './components/profile/ProfileView';
 import { PosView } from './components/pos/PosView';
+import { UserManualView } from './components/manual/UserManualView';
 import { ROLES } from './types/greenhouse';
 
 const MainAppLayout: React.FC = () => {
@@ -70,6 +71,8 @@ const MainAppLayout: React.FC = () => {
     switch (viewId) {
       case 'mi_perfil':
         return <ProfileView />;
+      case 'manual_usuario':
+        return <UserManualView />;
       case 'workflow':
         return <WorkflowView />;
       case 'admin_panel':

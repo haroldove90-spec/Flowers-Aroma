@@ -34,6 +34,7 @@ import {
   SprayCan,
   Store,
   Tags,
+  BookOpen,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { getUserRoleDisplayInfo } from '../../types/greenhouse';
@@ -81,6 +82,7 @@ export const Sidebar: React.FC = () => {
       { id: 'admin_productos', label: 'Catálogo de Productos', icon: Boxes },
       { id: 'admin_lista_precios', label: 'Lista de Precios', icon: Tags },
       { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', icon: TrendingUp },
+      { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
       { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
     ];
 
@@ -97,12 +99,14 @@ export const Sidebar: React.FC = () => {
           { id: 'ventas_operacion', label: 'Ventas, Remisiones y Cobranza', icon: Truck },
           { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', icon: TrendingUp },
           { id: 'produccion_dia', label: 'Producción e Inventario', icon: PackageCheck },
+          { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
           { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
         ].filter((item) => canAccessModule(item.id));
       case 'bitacora':
         return [
           { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
           { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares', icon: SprayCan },
+          { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
           { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
         ].filter((item) => canAccessModule(item.id));
       case 'produccion':
@@ -111,6 +115,7 @@ export const Sidebar: React.FC = () => {
           { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
           { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares', icon: SprayCan },
           { id: 'ventas_operacion', label: 'Ventas y Remisiones (Tablet)', icon: Truck },
+          { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
           { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
         ].filter((item) => canAccessModule(item.id));
       case 'aroma_flowers':
