@@ -27,6 +27,7 @@ export type AppModuleId =
   | 'admin_proveedores'
   | 'admin_empleados'
   | 'admin_productos'
+  | 'admin_lista_precios'
   | 'resumen_ventas';
 
 export interface AppModuleDefinition {
@@ -50,6 +51,7 @@ export const APP_MODULES_CONFIG: AppModuleDefinition[] = [
   { id: 'admin_costos', label: 'Control de Costos y Utilidad', shortLabel: 'Costos', group: 'administracion' },
   { id: 'admin_empleados', label: 'Empleados', shortLabel: 'Empleados', group: 'administracion' },
   { id: 'admin_productos', label: 'Catálogo de Productos', shortLabel: 'Productos', group: 'administracion' },
+  { id: 'admin_lista_precios', label: 'Lista de Precios (Insumos)', shortLabel: 'Lista de Precios', group: 'administracion' },
   { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', shortLabel: 'Histórico', group: 'administracion' },
 ];
 
@@ -1291,6 +1293,20 @@ export interface MonitoringPin {
   inspectorName?: string; // Responsable del monitoreo
   notes?: string;
   createdBy?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+// ==================== LISTA DE PRECIOS DE INSUMOS (EXCEL / SUPABASE) ====================
+
+export interface SupplyPriceListItem {
+  id: string;
+  supplierName: string; // Proveedor
+  productName: string; // Producto
+  presentation: string; // Presentación
+  priceMxn: number | null; // Precio (MXN) — null cuando está pendiente por confirmar
+  observations: string; // Observaciones
+  activeIngredient: string; // Ingrediente activo / composición
   createdAt: string;
   updatedAt?: string;
 }

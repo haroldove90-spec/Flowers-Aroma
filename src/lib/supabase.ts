@@ -41,6 +41,7 @@ import {
   FoliarParchoneoEntry,
   IrrigationApplication,
   MonitoringPin,
+  SupplyPriceListItem,
 } from '../types/greenhouse';
 
 export const DEFAULT_SUPABASE_URL =
@@ -131,6 +132,7 @@ export async function testSupabaseConnection(
       client.from('foliar_parchoneos').select('id').limit(1),
       client.from('irrigation_applications').select('id').limit(1),
       client.from('monitoring_pins').select('id').limit(1),
+      client.from('supply_price_list').select('id').limit(1),
     ]);
     const error = checks.find((c) => c.error)?.error;
     if (!error) {
@@ -1649,6 +1651,35 @@ export const mapMonitoringPinFromDb = (r: any): MonitoringPin => ({
   updatedAt: r.updated_at || undefined,
 });
 
+export const mapSupplyPriceListToDb = (item: SupplyPriceListItem) => ({
+  id: item.id,
+  supplier_name: item.supplierName || '',
+  product_name: item.productName || '',
+  presentation: item.presentation || '',
+  price_mxn: item.priceMxn !== null && item.priceMxn !== undefined && Number.isFinite(Number(item.priceMxn))
+    ? Number(item.priceMxn)
+    : null,
+  observations: item.observations || '',
+  active_ingredient: item.activeIngredient || '',
+  created_at: item.createdAt || '',
+  updated_at: new Date().toISOString(),
+});
+
+export const mapSupplyPriceListFromDb = (r: any): SupplyPriceListItem => ({
+  id: String(r.id),
+  supplierName: r.supplier_name || '',
+  productName: r.product_name || '',
+  presentation: r.presentation || '',
+  priceMxn:
+    r.price_mxn !== null && r.price_mxn !== undefined && r.price_mxn !== ''
+      ? Number(r.price_mxn)
+      : null,
+  observations: r.observations || '',
+  activeIngredient: r.active_ingredient || '',
+  createdAt: r.created_at || '',
+  updatedAt: r.updated_at || undefined,
+});
+
 // ---------- Sync Helpers ----------
 
 export async function upsertRowsToSupabase(
@@ -1888,6 +1919,7 @@ export interface RemoteSnapshot {
   foliarParchoneos?: FoliarParchoneoEntry[];
   irrigationApplications?: IrrigationApplication[];
   monitoringPins?: MonitoringPin[];
+  supplyPriceList?: SupplyPriceListItem[];
   modules?: GreenhouseModule[];
   tasks?: CulturalTask[];
   irrigation?: IrrigationLog[];
@@ -1933,6 +1965,7 @@ export async function fetchAllFromSupabase(
     foliarParRes,
     irrigAppRes,
     monPinRes,
+    priceListRes,
   ] = await Promise.all([
     client.from('app_users').select('*'),
     client.from('app_products').select('*').order('sort_order', { ascending: true }),
@@ -1973,6 +2006,11 @@ export async function fetchAllFromSupabase(
       .from('monitoring_pins')
       .select('*')
       .order('monitoring_date', { ascending: false }),
+    client
+      .from('supply_price_list')
+      .select('*')
+      .order('supplier_name', { ascending: true })
+      .order('product_name', { ascending: true }),
   ]);
 
   const isMissingTable = (err: any) =>
@@ -2005,6 +2043,7 @@ export async function fetchAllFromSupabase(
     foliarParRes,
     irrigAppRes,
     monPinRes,
+    priceListRes,
   ];
 
   const mappedBase = {
@@ -2042,6 +2081,10 @@ export async function fetchAllFromSupabase(
     monitoringPins:
       !monPinRes.error && monPinRes.data
         ? monPinRes.data.map(mapMonitoringPinFromDb)
+        : undefined,
+    supplyPriceList:
+      !priceListRes.error && priceListRes.data
+        ? priceListRes.data.map(mapSupplyPriceListFromDb)
         : undefined,
   };
 
@@ -2146,6 +2189,7 @@ export interface LocalStateSnapshot {
   foliarParchoneos: FoliarParchoneoEntry[];
   irrigationApplications: IrrigationApplication[];
   monitoringPins: MonitoringPin[];
+  supplyPriceList: SupplyPriceListItem[];
   modules: GreenhouseModule[];
   tasks: CulturalTask[];
   irrigation: IrrigationLog[];
@@ -2192,6 +2236,7 @@ export async function pushAllLocalToSupabase(
     { table: 'foliar_parchoneos', rows: state.foliarParchoneos.map(mapFoliarParchoneoToDb) },
     { table: 'irrigation_applications', rows: state.irrigationApplications.map(mapIrrigationApplicationToDb) },
     { table: 'monitoring_pins', rows: state.monitoringPins.map(mapMonitoringPinToDb) },
+    { table: 'supply_price_list', rows: state.supplyPriceList.map(mapSupplyPriceListToDb) },
   ];
 
   const batches = onlyAromaFlowers

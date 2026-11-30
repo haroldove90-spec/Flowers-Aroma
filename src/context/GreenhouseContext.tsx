@@ -40,6 +40,7 @@ import {
   FoliarParchoneoEntry,
   IrrigationApplication,
   MonitoringPin,
+  SupplyPriceListItem,
   AppModuleId,
   APP_MODULES_CONFIG,
   DEFAULT_PRODUCTION_MODULES,
@@ -124,6 +125,8 @@ import {
   mapIrrigationApplicationToDb,
   mapMonitoringPinFromDb,
   mapMonitoringPinToDb,
+  mapSupplyPriceListFromDb,
+  mapSupplyPriceListToDb,
   mapHarvestToDb,
   mapInventoryToDb,
   mapIrrigationToDb,
@@ -157,6 +160,7 @@ import {
   normalizeSupabaseUrl,
   pushAllLocalToSupabase,
   testSupabaseConnection,
+  upsertRowsToSupabase,
   upsertSingleRecordToSupabase,
 } from '../lib/supabase';
 
@@ -425,6 +429,25 @@ interface GreenhouseContextType {
     existingId?: string
   ) => Promise<{ ok: boolean; entry?: MonitoringPin; cloudSynced?: boolean; cloudError?: string }>;
   deleteMonitoringPin: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
+
+  // Lista de Precios de Insumos (Importación / Exportación Excel + Supabase)
+  supplyPriceList: SupplyPriceListItem[];
+  saveSupplyPriceListItem: (
+    input: Omit<SupplyPriceListItem, 'id' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => Promise<{ ok: boolean; entry?: SupplyPriceListItem; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
+  importSupplyPriceList: (
+    items: Array<Omit<SupplyPriceListItem, 'id' | 'createdAt' | 'updatedAt'>>,
+    mode: 'append' | 'replace'
+  ) => Promise<{
+    ok: boolean;
+    importedCount: number;
+    cloudSynced: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }>;
+  deleteSupplyPriceListItem: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
+  clearSupplyPriceList: () => Promise<{ ok: boolean; cloudSynced?: boolean; cloudError?: string }>;
 
   refreshFromSupabase: () => Promise<boolean>;
 
@@ -777,6 +800,20 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return [];
   });
 
+  // Lista de Precios de Insumos (Importación / Exportación Excel + Supabase)
+  const [supplyPriceList, setSupplyPriceList] = useState<SupplyPriceListItem[]>(() => {
+    const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}supply_price_list`);
+    if (local) {
+      try {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+
   // Inventario General Único (Consolidado Producción - Cargas de Camioneta - Remisiones Directas)
   const generalInventory = useMemo<GeneralInventoryRow[]>(() => {
     const map = new Map<string, GeneralInventoryRow>();
@@ -985,6 +1022,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'foliar_parchoneos',
       'irrigation_applications',
       'monitoring_pins',
+      'supply_price_list',
     ]);
     if (onlyAromaFlowers && !ACTIVE_AROMA_TABLES.has(table)) {
       return { ok: true };
@@ -1044,6 +1082,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'foliar_parchoneos',
       'irrigation_applications',
       'monitoring_pins',
+      'supply_price_list',
     ]);
     if (onlyAromaFlowers && !ACTIVE_AROMA_TABLES.has(table)) {
       return { ok: true };
@@ -1195,6 +1234,13 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     ) {
       setMonitoringPins(snap.monitoringPins);
       saveState('monitoring_pins', snap.monitoringPins);
+    }
+    if (
+      snap.supplyPriceList !== undefined &&
+      !pendingTables.has('supply_price_list')
+    ) {
+      setSupplyPriceList(snap.supplyPriceList);
+      saveState('supply_price_list', snap.supplyPriceList);
     }
     if (snap.modules) {
       setModules(snap.modules);
@@ -3866,6 +3912,235 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return { ok: true, cloudSynced: res.ok };
   };
 
+  // ==================== LISTA DE PRECIOS DE INSUMOS ====================
+
+  const saveSupplyPriceListItem = async (
+    input: Omit<SupplyPriceListItem, 'id' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ): Promise<{
+    ok: boolean;
+    entry?: SupplyPriceListItem;
+    cloudSynced?: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const now = new Date().toISOString();
+    const existing = existingId
+      ? supplyPriceList.find((p) => p.id === existingId)
+      : undefined;
+
+    const cleanPrice =
+      input.priceMxn !== null && input.priceMxn !== undefined && Number.isFinite(Number(input.priceMxn))
+        ? Number(Number(input.priceMxn).toFixed(2))
+        : null;
+
+    const entry: SupplyPriceListItem = {
+      id: existing?.id || `pricelist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      supplierName: (input.supplierName || '').trim() || 'Proveedor no especificado',
+      productName: (input.productName || '').trim(),
+      presentation: (input.presentation || '').trim() || 'No especificada',
+      priceMxn: cleanPrice,
+      observations: (input.observations || '').trim(),
+      activeIngredient: (input.activeIngredient || '').trim(),
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+
+    if (!entry.productName) {
+      return { ok: false, cloudSynced: false, cloudError: 'El nombre del producto es obligatorio.' };
+    }
+
+    setSupplyPriceList((prev) => {
+      const exists = prev.some((p) => p.id === entry.id);
+      const updated = exists
+        ? prev.map((p) => (p.id === entry.id ? entry : p))
+        : [entry, ...prev];
+      saveState('supply_price_list', updated);
+      return updated;
+    });
+
+    const cloudRes = await pushUpsertToSupabase(
+      'supply_price_list',
+      mapSupplyPriceListToDb(entry)
+    );
+    if (cloudRes.ok && cloudRes.savedRow) {
+      const synced = mapSupplyPriceListFromDb(cloudRes.savedRow);
+      setSupplyPriceList((prev) => {
+        const updated = prev.map((p) => (p.id === entry.id ? synced : p));
+        saveState('supply_price_list', updated);
+        return updated;
+      });
+    }
+    const missingTable =
+      !cloudRes.ok &&
+      Boolean(
+        cloudRes.error?.includes('PGRST205') ||
+          cloudRes.error?.includes('42P01') ||
+          cloudRes.error?.toLowerCase().includes('could not find the table')
+      );
+    addAuditLog(
+      'Lista de Precios',
+      `${existing ? 'Actualizado' : 'Registrado'}: ${entry.productName} (${entry.supplierName})`
+    );
+    return {
+      ok: true,
+      entry,
+      cloudSynced: cloudRes.ok,
+      missingTable,
+      cloudError: cloudRes.error,
+    };
+  };
+
+  const importSupplyPriceList = async (
+    items: Array<Omit<SupplyPriceListItem, 'id' | 'createdAt' | 'updatedAt'>>,
+    mode: 'append' | 'replace'
+  ): Promise<{
+    ok: boolean;
+    importedCount: number;
+    cloudSynced: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const now = new Date().toISOString();
+    const baseTs = Date.now();
+    const normalizedItems: SupplyPriceListItem[] = items
+      .filter((it) => (it.productName || '').trim().length > 0)
+      .map((it, idx) => {
+        const cleanPrice =
+          it.priceMxn !== null && it.priceMxn !== undefined && Number.isFinite(Number(it.priceMxn))
+            ? Number(Number(it.priceMxn).toFixed(2))
+            : null;
+        return {
+          id: `pricelist-${baseTs}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+          supplierName: (it.supplierName || '').trim() || 'Proveedor no especificado',
+          productName: (it.productName || '').trim(),
+          presentation: (it.presentation || '').trim() || 'No especificada',
+          priceMxn: cleanPrice,
+          observations: (it.observations || '').trim(),
+          activeIngredient: (it.activeIngredient || '').trim(),
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
+
+    if (normalizedItems.length === 0) {
+      return {
+        ok: false,
+        importedCount: 0,
+        cloudSynced: false,
+        cloudError: 'No se encontraron filas válidas con nombre de producto.',
+      };
+    }
+
+    const nextList =
+      mode === 'replace' ? normalizedItems : [...supplyPriceList, ...normalizedItems];
+    setSupplyPriceList(nextList);
+    saveState('supply_price_list', nextList);
+
+    let cloudSynced = false;
+    let missingTable = false;
+    let cloudError: string | undefined;
+
+    if (supabaseConfig.isConnected && isOnline) {
+      const client = getSupabaseClient(supabaseConfig.url, supabaseConfig.anonKey);
+      if (client) {
+        if (mode === 'replace') {
+          const delRes = await client
+            .from('supply_price_list')
+            .delete()
+            .neq('id', '__never_match_row__');
+          if (delRes.error) {
+            if (
+              delRes.error.code === 'PGRST205' ||
+              delRes.error.code === '42P01' ||
+              delRes.error.message?.toLowerCase().includes('could not find the table')
+            ) {
+              missingTable = true;
+              cloudError = delRes.error.message;
+            } else {
+              cloudError = delRes.error.message;
+            }
+          }
+        }
+
+        if (!missingTable && !cloudError) {
+          const rowsToUpsert = normalizedItems.map(mapSupplyPriceListToDb);
+          // Batch in chunks of 100 rows for reliable Supabase bulk upsert
+          const CHUNK_SIZE = 100;
+          let allChunksOk = true;
+          for (let i = 0; i < rowsToUpsert.length; i += CHUNK_SIZE) {
+            const chunk = rowsToUpsert.slice(i, i + CHUNK_SIZE);
+            const res = await upsertRowsToSupabase(client, 'supply_price_list', chunk);
+            if (!res.ok) {
+              allChunksOk = false;
+              if (res.missingTable) missingTable = true;
+              cloudError = res.error;
+              break;
+            }
+          }
+          if (allChunksOk) {
+            cloudSynced = true;
+            setSupabaseStatus('connected');
+            setSupabaseMessage('Conectado a Supabase');
+          } else if (missingTable) {
+            setSupabaseStatus('missing_tables');
+            setSupabaseMessage('Falta la tabla "supply_price_list" en Supabase.');
+          }
+        }
+      }
+    } else if (!isOnline) {
+      cloudError = 'Sin conexión a internet. Los registros se guardaron localmente.';
+    }
+
+    addAuditLog(
+      'Lista de Precios',
+      `Importación ${mode === 'replace' ? '(reemplazo total)' : '(agregado)'}: ${normalizedItems.length} insumos`
+    );
+
+    return {
+      ok: true,
+      importedCount: normalizedItems.length,
+      cloudSynced,
+      missingTable,
+      cloudError,
+    };
+  };
+
+  const deleteSupplyPriceListItem = async (
+    id: string
+  ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    setSupplyPriceList((prev) => {
+      const updated = prev.filter((p) => p.id !== id);
+      saveState('supply_price_list', updated);
+      return updated;
+    });
+    const res = await pushDeleteToSupabase('supply_price_list', id);
+    addAuditLog('Lista de Precios', `Registro de lista de precios eliminado (${id})`);
+    return { ok: true, cloudSynced: res.ok };
+  };
+
+  const clearSupplyPriceList = async (): Promise<{
+    ok: boolean;
+    cloudSynced?: boolean;
+    cloudError?: string;
+  }> => {
+    setSupplyPriceList([]);
+    saveState('supply_price_list', []);
+    if (supabaseConfig.isConnected && isOnline) {
+      const client = getSupabaseClient(supabaseConfig.url, supabaseConfig.anonKey);
+      if (client) {
+        const res = await clearTablesInSupabase(client, ['supply_price_list']);
+        addAuditLog('Lista de Precios', 'Lista de precios vaciada');
+        return {
+          ok: true,
+          cloudSynced: res.ok,
+          cloudError: res.errors[0],
+        };
+      }
+    }
+    return { ok: true, cloudSynced: false };
+  };
+
   // Demo data wipe function (as requested in the prompt)
   const clearAllDemoData = async (options?: {
     includeCatalogs?: boolean;
@@ -4181,6 +4456,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           foliarParchoneos,
           irrigationApplications,
           monitoringPins,
+          supplyPriceList,
           modules,
           tasks,
           irrigation,
@@ -4868,7 +5144,22 @@ CREATE TABLE IF NOT EXISTS monitoring_pins (
 
 CREATE INDEX IF NOT EXISTS idx_monitoring_pins_date ON monitoring_pins (monitoring_date DESC, unit_id, status);
 
--- 24. Normalización segura de ortografía "Tlapizaco" en registros históricos
+-- 24. Lista de Precios de Insumos (Importación / Exportación Excel + Comparativa por Proveedor)
+CREATE TABLE IF NOT EXISTS supply_price_list (
+    id TEXT PRIMARY KEY,
+    supplier_name TEXT NOT NULL DEFAULT 'Proveedor no especificado',
+    product_name TEXT NOT NULL,
+    presentation TEXT NOT NULL DEFAULT 'No especificada',
+    price_mxn NUMERIC(12, 2),
+    observations TEXT DEFAULT '',
+    active_ingredient TEXT DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_supply_price_list_supplier ON supply_price_list (supplier_name, product_name);
+
+-- 25. Normalización segura de ortografía "Tlapizaco" en registros históricos
 UPDATE bitacora_entries
 SET module_name = REPLACE(REPLACE(module_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco', 'Tlapizaco')
 WHERE module_name ILIKE '%lapisaco%';
@@ -4887,7 +5178,7 @@ SET unit_name = REPLACE(REPLACE(unit_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco'
     greenhouse_name = REPLACE(REPLACE(greenhouse_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco', 'Tlapizaco')
 WHERE unit_name ILIKE '%lapisaco%' OR module_name ILIKE '%lapisaco%' OR greenhouse_name ILIKE '%lapisaco%';
 
--- 25. Habilitar RLS y políticas de acceso para las 23 tablas activas de Aroma Flower
+-- 26. Habilitar RLS y políticas de acceso para las 24 tablas activas de Aroma Flower
 DO $$
 DECLARE
   t TEXT;
@@ -4914,7 +5205,8 @@ DECLARE
     'foliar_general_applications',
     'foliar_parchoneos',
     'irrigation_applications',
-    'monitoring_pins'
+    'monitoring_pins',
+    'supply_price_list'
   ];
 BEGIN
   FOREACH t IN ARRAY tbls LOOP
@@ -5316,6 +5608,7 @@ COMMIT;
       foliarParchoneos,
       irrigationApplications,
       monitoringPins,
+      supplyPriceList,
     };
     return JSON.stringify(backup, null, 2);
   };
@@ -5360,6 +5653,7 @@ COMMIT;
       if (data.foliarParchoneos) setFoliarParchoneos(data.foliarParchoneos);
       if (data.irrigationApplications) setIrrigationApplications(data.irrigationApplications);
       if (data.monitoringPins) setMonitoringPins(data.monitoringPins);
+      if (data.supplyPriceList) setSupplyPriceList(data.supplyPriceList);
 
       setDemoDataCleared(false);
       addAuditLog('Restauración de Respaldo', 'Base de datos restaurada desde archivo JSON');
@@ -5484,6 +5778,11 @@ COMMIT;
         monitoringPins,
         saveMonitoringPin,
         deleteMonitoringPin,
+        supplyPriceList,
+        saveSupplyPriceListItem,
+        importSupplyPriceList,
+        deleteSupplyPriceListItem,
+        clearSupplyPriceList,
         refreshFromSupabase,
         addModule,
         updateModule,

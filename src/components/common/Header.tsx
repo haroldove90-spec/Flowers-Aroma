@@ -22,6 +22,7 @@ import {
   Boxes,
   UserCog,
   PackageCheck,
+  Tags,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { UserRole, getUserRoleDisplayInfo } from '../../types/greenhouse';
@@ -104,6 +105,7 @@ export const Header: React.FC = () => {
       { id: 'admin_proveedores', label: 'Proveedores y Ctas. x Pagar', icon: Building2 },
       { id: 'admin_empleados', label: 'Empleados', icon: Users },
       { id: 'admin_productos', label: 'Catálogo de Productos', icon: Boxes },
+      { id: 'admin_lista_precios', label: 'Lista de Precios', icon: Tags },
       { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', icon: TrendingUp },
       { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
     ];
