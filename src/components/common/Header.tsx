@@ -59,6 +59,8 @@ export const Header: React.FC = () => {
       setActiveView('admin_panel');
     } else if (role === 'ventas') {
       setActiveView('ventas_operacion');
+    } else if (role === 'pos') {
+      setActiveView('pos_caja');
     } else if (role === 'bitacora') {
       setActiveView('bitacora');
     } else if (role === 'produccion') {
@@ -80,6 +82,8 @@ export const Header: React.FC = () => {
       setActiveView('admin_panel');
     } else if (activeRole === 'ventas') {
       setActiveView('ventas_operacion');
+    } else if (activeRole === 'pos') {
+      setActiveView('pos_caja');
     } else if (activeRole === 'bitacora') {
       setActiveView('bitacora');
     } else if (activeRole === 'produccion') {
@@ -118,7 +122,6 @@ export const Header: React.FC = () => {
 
     if (activeRole === 'ventas') {
       return [
-        { id: 'pos_caja', label: 'POS (Punto de Venta)', icon: Store },
         { id: 'ventas_operacion', label: 'Ventas, Remisiones y Cobranza', icon: Truck },
         { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', icon: TrendingUp },
         { id: 'produccion_dia', label: 'Producción e Inventario', icon: PackageCheck },
@@ -180,13 +183,13 @@ export const Header: React.FC = () => {
 
           {/* Right Action Section */}
           <div className="flex items-center gap-1.5 sm:gap-2.5">
-            {/* Single Role Switcher for Full Admin only (Admin | Ventas | Bitácora) */}
+            {/* Single Role Switcher for Full Admin only (Admin | Ventas | POS | Bitácora) */}
             {isFullAdmin && (
               <div className="hidden md:flex items-center bg-[#FAF8F5] p-1 rounded-xl border border-stone-200 gap-1">
                 <button
                   type="button"
                   onClick={() => handleSwitchRole('admin')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                     activeRole === 'admin'
                       ? 'bg-[#5C1125] text-white shadow-xs'
                       : 'text-stone-600 hover:text-[#5C1125]'
@@ -198,7 +201,7 @@ export const Header: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleSwitchRole('ventas')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                     activeRole === 'ventas'
                       ? 'bg-[#C3A25D] text-[#000000] shadow-xs'
                       : 'text-stone-600 hover:text-[#8a6d2b]'
@@ -209,8 +212,20 @@ export const Header: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  onClick={() => handleSwitchRole('pos')}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeRole === 'pos'
+                      ? 'bg-[#000000] text-[#C3A25D] shadow-xs'
+                      : 'text-stone-600 hover:text-[#5C1125]'
+                  }`}
+                >
+                  <Store className="w-3.5 h-3.5" />
+                  <span>POS</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleSwitchRole('bitacora')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                     activeRole === 'bitacora'
                       ? 'bg-[#535B28] text-white shadow-xs'
                       : 'text-stone-600 hover:text-[#535B28]'
@@ -311,6 +326,8 @@ export const Header: React.FC = () => {
                     ? 'Rol Admin'
                     : activeRole === 'ventas'
                     ? 'Rol Ventas'
+                    : activeRole === 'pos'
+                    ? 'Rol POS'
                     : 'Rol Bitácora'
                   : getUserRoleDisplayInfo(currentUser).label}
               </span>
@@ -326,7 +343,7 @@ export const Header: React.FC = () => {
 
             {isFullAdmin && (
               <div className="px-3 pt-3 pb-2 border-b border-stone-800">
-                <div className="grid grid-cols-3 gap-1 bg-stone-900 p-1 rounded-xl">
+                <div className="grid grid-cols-4 gap-1 bg-stone-900 p-1 rounded-xl">
                   <button
                     type="button"
                     onClick={() => handleSwitchRole('admin')}
@@ -348,6 +365,17 @@ export const Header: React.FC = () => {
                     }`}
                   >
                     Ventas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchRole('pos')}
+                    className={`py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      activeRole === 'pos'
+                        ? 'bg-[#5C1125] text-[#C3A25D]'
+                        : 'text-stone-400 hover:text-white'
+                    }`}
+                  >
+                    POS
                   </button>
                   <button
                     type="button"

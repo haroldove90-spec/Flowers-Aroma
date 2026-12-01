@@ -25,6 +25,7 @@ import {
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
+  buildUnifiedBitacoraProducts,
   calculateDoseCost,
   formatMoneyMXN,
   getMinimumUnitCost,
@@ -61,6 +62,7 @@ const METHOD_BADGE_STYLE: Record<IrrigationApplicationMethod, string> = {
 export const RiegoApplicationsView: React.FC = () => {
   const {
     supplyItems,
+    supplyPriceList,
     supplyPurchases,
     irrigationApplications,
     saveIrrigationApplication,
@@ -86,19 +88,16 @@ export const RiegoApplicationsView: React.FC = () => {
   const [filterModule, setFilterModule] = useState<string>('');
   const [filterMethod, setFilterMethod] = useState<string>('');
 
-  const availableProducts = useMemo(() => {
-    const greenhouse = supplyItems.filter(
-      (s) => s.active !== false && s.area === 'invernadero'
-    );
-    const list = greenhouse.length > 0 ? greenhouse : supplyItems.filter((s) => s.active !== false);
-    return [...list].sort((a, b) => a.name.localeCompare(b.name));
-  }, [supplyItems]);
+  const availableProducts = useMemo(
+    () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList, { includeAllAreas: true }),
+    [supplyItems, supplyPriceList]
+  );
 
   const productById = useMemo(() => {
     const map = new Map<string, SupplyItem>();
-    supplyItems.forEach((item) => map.set(item.id, item));
+    availableProducts.forEach((item) => map.set(item.id, item));
     return map;
-  }, [supplyItems]);
+  }, [availableProducts]);
 
   const computedRows = useMemo(() => {
     return rows.map((row) => {

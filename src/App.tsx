@@ -120,6 +120,8 @@ const MainAppLayout: React.FC = () => {
         return <AdminRoleView />;
       case 'ventas':
         return <SalesOperationsView />;
+      case 'pos':
+        return <PosView />;
       case 'bitacora':
         return <BitacoraView />;
       case 'produccion':

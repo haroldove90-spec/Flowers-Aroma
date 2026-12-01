@@ -2,6 +2,7 @@ import {
   FoliarDoseUnit,
   FoliarProductPresentation,
   SupplyItem,
+  SupplyPriceListItem,
   SupplyPurchase,
 } from '../types/greenhouse';
 
@@ -295,5 +296,184 @@ export function normalizeTlapizacoName(raw: string): string {
     .replace(/\bTlapisaco\b/gi, 'Tlapizaco')
     .replace(/\bLapisaco\b/gi, 'Tlapizaco');
 }
+
+const normalizeProductKey = (raw: string): string =>
+  (raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+/**
+ * Interpreta la presentación de un artículo de Lista de Precios (ej. "1 L", "250 ml",
+ * "500 g", "25 kg", "Garrafa 20 L", "Bolsa 1 kg") y calcula el costo equivalente
+ * por 1 L (líquidos) o por 1 kg (polvos/sólidos) para cálculo exacto en Bitácora.
+ */
+export function parsePriceListPresentation(
+  presentationRaw: string,
+  totalPriceMxn: number | null
+): {
+  unit: FoliarDoseUnit;
+  presentation: FoliarProductPresentation;
+  unitCost: number;
+} {
+  const text = (presentationRaw || '').trim();
+  const price = totalPriceMxn !== null && Number.isFinite(Number(totalPriceMxn))
+    ? Math.max(0, Number(totalPriceMxn))
+    : 0;
+
+  // Match patterns like "250 ml", "1.5 L", "500 g", "25 kg", "100cc", "1lt"
+  const match = text.match(/(\d+(?:[.,]\d+)?)\s*(ml|cc|l|lt|lts|litro|litros|g|gr|grs|gramo|gramos|kg|kgs|kilo|kilos)\b/i);
+  if (match) {
+    const qty = parseFloat(match[1].replace(',', '.'));
+    const rawUnit = match[2].toLowerCase();
+    if (Number.isFinite(qty) && qty > 0) {
+      if (rawUnit === 'ml' || rawUnit === 'cc') {
+        const liters = qty / 1000;
+        return {
+          unit: 'L',
+          presentation: 'liquido',
+          unitCost: price > 0 ? round2(price / liters) : 0,
+        };
+      }
+      if (rawUnit === 'l' || rawUnit === 'lt' || rawUnit === 'lts' || rawUnit === 'litro' || rawUnit === 'litros') {
+        return {
+          unit: 'L',
+          presentation: 'liquido',
+          unitCost: price > 0 ? round2(price / qty) : 0,
+        };
+      }
+      if (rawUnit === 'g' || rawUnit === 'gr' || rawUnit === 'grs' || rawUnit === 'gramo' || rawUnit === 'gramos') {
+        const kilos = qty / 1000;
+        return {
+          unit: 'kg',
+          presentation: 'polvo',
+          unitCost: price > 0 ? round2(price / kilos) : 0,
+        };
+      }
+      if (rawUnit === 'kg' || rawUnit === 'kgs' || rawUnit === 'kilo' || rawUnit === 'kilos') {
+        return {
+          unit: 'kg',
+          presentation: 'polvo',
+          unitCost: price > 0 ? round2(price / qty) : 0,
+        };
+      }
+    }
+  }
+
+  // Fallback heuristics if no explicit numeric volume/weight appears
+  const lower = text.toLowerCase();
+  const isPowder = /\b(kg|kilo|g|gr|gramo|polvo|saco|bolsa|sobre|granul|bulto)\b/.test(lower);
+  return {
+    unit: isPowder ? 'kg' : 'L',
+    presentation: isPowder ? 'polvo' : 'liquido',
+    unitCost: round2(price),
+  };
+}
+
+/**
+ * Unifica el catálogo de Insumos (supply_items) con los productos registrados en
+ * Lista de Precios (supply_price_list) para que todos aparezcan directamente en
+ * Bitácora (Labores Culturales, Aplicaciones Foliares, Parchoneo y Riego).
+ * - Si un producto existe en ambos y en Insumos no tiene costo, hereda el mejor precio de Lista de Precios.
+ * - Si un producto se cotiza con varios proveedores en Lista de Precios, selecciona la mejor cotización vigente.
+ */
+export function buildUnifiedBitacoraProducts(
+  supplyItems: SupplyItem[],
+  supplyPriceList: SupplyPriceListItem[],
+  options?: { includeAllAreas?: boolean }
+): SupplyItem[] {
+  const includeAllAreas = options?.includeAllAreas === true;
+
+  const baseSupplies = supplyItems.filter(
+    (s) => s.active !== false && (includeAllAreas || s.area === 'invernadero')
+  );
+
+  // Pick best (lowest confirmed price, or first) entry per normalized product name in Lista de Precios
+  const bestPriceByKey = new Map<
+    string,
+    { best: SupplyPriceListItem; suppliers: Set<string> }
+  >();
+
+  for (const row of supplyPriceList) {
+    const key = normalizeProductKey(row.productName);
+    if (!key) continue;
+    const existing = bestPriceByKey.get(key);
+    if (!existing) {
+      const suppliers = new Set<string>();
+      if (row.supplierName?.trim()) suppliers.add(row.supplierName.trim());
+      bestPriceByKey.set(key, { best: row, suppliers });
+    } else {
+      if (row.supplierName?.trim()) existing.suppliers.add(row.supplierName.trim());
+      const curPrice = existing.best.priceMxn;
+      const nextPrice = row.priceMxn;
+      const curHasPrice = curPrice !== null && Number(curPrice) > 0;
+      const nextHasPrice = nextPrice !== null && Number(nextPrice) > 0;
+      if (nextHasPrice && (!curHasPrice || Number(nextPrice) < Number(curPrice))) {
+        existing.best = row;
+      }
+    }
+  }
+
+  const seenKeys = new Set<string>();
+  const unified: SupplyItem[] = [];
+
+  for (const item of baseSupplies) {
+    const key = normalizeProductKey(item.name);
+    seenKeys.add(key);
+    const priceMatch = bestPriceByKey.get(key);
+    if (priceMatch) {
+      const parsed = parsePriceListPresentation(
+        priceMatch.best.presentation,
+        priceMatch.best.priceMxn
+      );
+      unified.push({
+        ...item,
+        unitCost: Number(item.unitCost || 0) > 0 ? item.unitCost : parsed.unitCost,
+        activeIngredient: item.activeIngredient || priceMatch.best.activeIngredient || '',
+        purpose: item.purpose || priceMatch.best.observations || priceMatch.best.activeIngredient || '',
+        supplier: item.supplier || priceMatch.best.supplierName || '',
+      });
+    } else {
+      unified.push(item);
+    }
+  }
+
+  for (const [key, entry] of bestPriceByKey.entries()) {
+    if (seenKeys.has(key)) continue;
+    const { best, suppliers } = entry;
+    const parsed = parsePriceListPresentation(best.presentation, best.priceMxn);
+    const supplierSummary = Array.from(suppliers).join(', ');
+    const obsClean = (best.observations || '').trim();
+    const ingClean = (best.activeIngredient || '').trim();
+    const purposeText =
+      obsClean && obsClean.toLowerCase() !== 'por confirmar'
+        ? obsClean
+        : ingClean;
+
+    unified.push({
+      id: `pricelist:${best.id}`,
+      name: best.productName.trim(),
+      area: 'invernadero',
+      category: 'Lista de Precios',
+      unit: parsed.unit,
+      presentation: parsed.presentation,
+      purpose: purposeText,
+      activeIngredient: ingClean,
+      recommendedDose: best.presentation ? `Presentación: ${best.presentation}` : '',
+      stock: 0,
+      minStock: 0,
+      unitCost: parsed.unitCost,
+      supplier: supplierSummary || best.supplierName || '',
+      active: true,
+      createdAt: best.createdAt,
+      updatedAt: best.updatedAt,
+    });
+  }
+
+  return unified.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
 
 

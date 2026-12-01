@@ -1,6 +1,7 @@
 export type UserRole =
   | 'admin'
   | 'ventas'
+  | 'pos'
   | 'bitacora'
   | 'produccion'
   | 'perfil'
@@ -56,7 +57,6 @@ export const APP_MODULES_CONFIG: AppModuleDefinition[] = [
 ];
 
 export const ROLE_VENTAS_MODULES: AppModuleId[] = [
-  'pos_caja',
   'ventas_operacion',
   'resumen_ventas',
   'produccion_dia',
@@ -77,7 +77,7 @@ export const DEFAULT_PRODUCTION_MODULES: AppModuleId[] = [
   'pos_caja',
 ];
 
-export type EffectiveRoleId = 'admin' | 'ventas' | 'bitacora' | 'personalizado';
+export type EffectiveRoleId = 'admin' | 'ventas' | 'pos' | 'bitacora' | 'personalizado';
 
 export const getUserRoleDisplayInfo = (
   user: AppUser | null | undefined
@@ -99,11 +99,11 @@ export const getUserRoleDisplayInfo = (
   const isOnlyPos =
     effectiveMods.length === 1 && effectiveMods[0] === 'pos_caja';
   if (isOnlyPos) {
-    return { roleId: 'ventas', label: 'Solo POS (Caja)', shortLabel: 'POS' };
+    return { roleId: 'pos', label: 'Rol POS (Independiente)', shortLabel: 'POS' };
   }
   const isOnlyVentas =
     effectiveMods.length > 0 &&
-    (effectiveMods.includes('ventas_operacion') || effectiveMods.includes('pos_caja')) &&
+    effectiveMods.includes('ventas_operacion') &&
     effectiveMods.every(
       (m) =>
         m === 'pos_caja' ||
@@ -164,9 +164,18 @@ export const ROLES: RoleConfig[] = [
     id: 'ventas',
     title: 'Ventas',
     shortTitle: 'Ventas',
-    badge: 'Punto de Venta, Remisiones, Cobranza e Inventario',
+    badge: 'Remisiones, Cargas, Cobranza e Inventario',
     color: 'gold',
     iconName: 'TrendingUp',
+    enabled: true,
+  },
+  {
+    id: 'pos',
+    title: 'POS',
+    shortTitle: 'POS',
+    badge: 'Punto de Venta Independiente • Caja y Tickets',
+    color: 'wine',
+    iconName: 'Store',
     enabled: true,
   },
   {

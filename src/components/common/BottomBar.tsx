@@ -87,12 +87,14 @@ export const BottomBar: React.FC = () => {
         ];
       case 'ventas':
         return [
-          { id: 'pos_caja', label: 'POS', icon: Store },
           { id: 'ventas_operacion', label: 'Ventas', icon: Truck },
           { id: 'resumen_ventas', label: 'Histórico', icon: TrendingUp },
           { id: 'produccion_dia', label: 'Inventario', icon: PackageCheck },
           ...(isFullAdmin
-            ? [{ id: 'admin_panel', label: 'Admin', icon: ShieldCheck, switchRole: 'admin' as UserRole }]
+            ? [
+                { id: 'pos_caja', label: 'POS', icon: Store, switchRole: 'pos' as UserRole },
+                { id: 'admin_panel', label: 'Admin', icon: ShieldCheck, switchRole: 'admin' as UserRole },
+              ]
             : [{ id: 'mi_perfil', label: 'Perfil', icon: UserCog }]),
         ];
       case 'bitacora':

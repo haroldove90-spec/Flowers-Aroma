@@ -445,8 +445,8 @@ export const AdminRoleView: React.FC = () => {
               {(
                 [
                   { id: 'full', label: 'Rol Admin (Todos)' },
-                  { id: 'rol_ventas', label: 'Rol Ventas (+ POS)' },
-                  { id: 'rol_pos', label: 'Solo POS (Caja)' },
+                  { id: 'rol_ventas', label: 'Rol Ventas' },
+                  { id: 'rol_pos', label: 'Rol POS (Independiente)' },
                   { id: 'rol_bitacora', label: 'Rol Bitácora' },
                   { id: 'custom', label: 'Personalizado' },
                 ] as const
@@ -468,10 +468,15 @@ export const AdminRoleView: React.FC = () => {
 
             {accessMode === 'full' ? (
               <p className="text-[11px] text-[#535B28] bg-[#f7f8f2] border border-[#dce4bf] rounded-xl px-3 py-2 font-medium">
-                Este usuario tendrá <strong>acceso completo</strong> a todos los módulos y a los 3 roles (Admin, Ventas y Bitácora).
+                Este usuario tendrá <strong>acceso completo</strong> a todos los módulos y a los 4 roles (Admin, Ventas, POS y Bitácora).
               </p>
             ) : (
               <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                {accessMode === 'rol_pos' && (
+                  <p className="text-[11px] text-[#5C1125] bg-[#fbf2f4] border border-[#ebccd4] rounded-lg px-2.5 py-1.5 font-medium">
+                    Entra directo al <strong>POS en pantalla completa</strong> como programa independiente para caja, vinculado en tiempo real con inventario, precios, clientes y ventas generales.
+                  </p>
+                )}
                 <p className="text-[11px] font-bold text-stone-600">
                   Módulos autorizados ({selectedModules.length}):
                 </p>
@@ -603,6 +608,8 @@ export const AdminRoleView: React.FC = () => {
                               ? 'bg-[#5C1125] text-white'
                               : roleInfo.roleId === 'ventas'
                               ? 'bg-[#C3A25D] text-[#000000]'
+                              : roleInfo.roleId === 'pos'
+                              ? 'bg-[#000000] text-[#C3A25D]'
                               : roleInfo.roleId === 'bitacora'
                               ? 'bg-[#535B28] text-white'
                               : 'bg-stone-700 text-white';

@@ -89,6 +89,7 @@ export const PosView: React.FC = () => {
     salesClients,
     remissionNotes,
     saveRemissionNote,
+    setActiveRole,
     setActiveView,
     hasFullAccess,
     canAccessModule,
@@ -97,13 +98,12 @@ export const PosView: React.FC = () => {
 
   const isFullAdmin = hasFullAccess(currentUser);
 
-  // Determine whether user can return to a dashboard or is POS-only
+  // Determine whether user can return to another dashboard or operates strictly as independent POS role
   const returnViewId = useMemo(() => {
     if (isFullAdmin) return 'admin_panel';
     if (canAccessModule('ventas_operacion')) return 'ventas_operacion';
     if (canAccessModule('resumen_ventas')) return 'resumen_ventas';
     if (canAccessModule('produccion_dia')) return 'produccion_dia';
-    if (canAccessModule('mi_perfil')) return 'mi_perfil';
     return null;
   }, [isFullAdmin, canAccessModule]);
 
@@ -735,7 +735,10 @@ export const PosView: React.FC = () => {
             {returnViewId && (
               <button
                 type="button"
-                onClick={() => setActiveView(returnViewId)}
+                onClick={() => {
+                  if (isFullAdmin) setActiveRole('admin');
+                  setActiveView(returnViewId);
+                }}
                 className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="w-4 h-4 text-[#C3A25D]" />

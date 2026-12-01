@@ -16,6 +16,7 @@ import {
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
+  buildUnifiedBitacoraProducts,
   calculateReferenceDoseCost,
   formatMoneyMXN,
   getMinimumUnitCost,
@@ -33,7 +34,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
   isOpen,
   onClose,
 }) => {
-  const { supplyItems, supplyPurchases, saveSupplyItem } =
+  const { supplyItems, supplyPriceList, supplyPurchases, saveSupplyItem } =
     useGreenhouse();
 
   const [search, setSearch] = useState('');
@@ -50,17 +51,16 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
 
   const agrochemicals = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return supplyItems
-      .filter((item) => item.active !== false && item.area === 'invernadero')
-      .filter(
-        (item) =>
-          !q ||
-          item.name.toLowerCase().includes(q) ||
-          (item.purpose || '').toLowerCase().includes(q) ||
-          (item.category || '').toLowerCase().includes(q)
-      )
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [supplyItems, search]);
+    return buildUnifiedBitacoraProducts(supplyItems, supplyPriceList).filter(
+      (item) =>
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        (item.purpose || '').toLowerCase().includes(q) ||
+        (item.activeIngredient || '').toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        (item.supplier || '').toLowerCase().includes(q)
+    );
+  }, [supplyItems, supplyPriceList, search]);
 
   if (!isOpen) return null;
 
@@ -111,7 +111,11 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
       return;
     }
 
-    const existing = editingId ? supplyItems.find((s) => s.id === editingId) : undefined;
+    const isFromPriceList = Boolean(editingId && editingId.startsWith('pricelist:'));
+    const existing =
+      editingId && !isFromPriceList
+        ? supplyItems.find((s) => s.id === editingId)
+        : agrochemicals.find((s) => s.id === editingId);
     setSaving(true);
     const res = await saveSupplyItem(
       {
@@ -129,7 +133,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
         supplier: existing?.supplier || '',
         active: true,
       },
-      editingId || undefined
+      isFromPriceList ? undefined : editingId || undefined
     );
     setSaving(false);
 
@@ -369,9 +373,19 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                         <tr key={item.id} className="hover:bg-[#FAF8F5]/70 transition-colors">
                           <td className="py-2.5 px-4">
                             <div className="font-bold text-[#000000]">{item.name}</div>
+                            {item.id.startsWith('pricelist:') && (
+                              <div className="text-[11px] font-medium text-[#535B28]">
+                                Lista de Precios{item.supplier ? ` · ${item.supplier}` : ''}
+                              </div>
+                            )}
+                            {item.activeIngredient && (
+                              <div className="text-[11px] text-stone-500">
+                                I.A.: {item.activeIngredient}
+                              </div>
+                            )}
                             {item.recommendedDose && (
                               <div className="text-[11px] text-stone-500">
-                                Dosis ref: {item.recommendedDose}
+                                {item.recommendedDose}
                               </div>
                             )}
                           </td>

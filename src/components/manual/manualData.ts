@@ -47,7 +47,7 @@ export const MANUAL_META = {
   version: 'Versión 2.6',
   scope: 'Unidades Santa Cruz · Saúl · Tlapizaco',
   modulesCount: 15,
-  rolesCount: 3,
+  rolesCount: 4,
   varietiesCount: 23,
   cloudTablesCount: 24,
 };
@@ -233,18 +233,18 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
           rows: [
             [
               'Admin (Acceso Total)',
-              'Los 15 módulos + Datos & DB + Cambio instantáneo entre vistas Admin, Ventas y Bitácora',
+              'Los 15 módulos + Datos & DB + Cambio instantáneo entre vistas Admin, Ventas, POS y Bitácora',
               'Dirección general, propietarios y administradores principales.',
             ],
             [
               'Rol Ventas',
-              'POS (Punto de Venta), Ventas/Remisiones/Cobranza, Resumen Diario Histórico, Producción e Inventario y Mi Perfil',
-              'Vendedores de piso, encargados de Central de Abastos y choferes repartidores.',
+              'Ventas/Remisiones/Cobranza, Resumen Diario Histórico, Producción e Inventario y Mi Perfil',
+              'Encargados de rutas, cargas de camioneta, remisiones de mayoreo y cobranza.',
             ],
             [
-              'Solo POS (Caja)',
-              'Exclusivamente POS (Punto de Venta) a pantalla completa',
-              'Cajeros de mostrador que solo requieren cobrar y emitir tickets sin ver finanzas.',
+              'Rol POS (Independiente)',
+              'Exclusivamente POS (Punto de Venta) a pantalla completa como programa independiente vinculado en tiempo real al sistema general',
+              'Cajeros y encargados de mostrador que cobran y emiten tickets de 80 mm sin navegar otros módulos.',
             ],
             [
               'Rol Bitácora',
@@ -438,7 +438,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
         id: 'lista-precios',
         title: '7.2 Lista de Precios de Insumos (Importación y Exportación Excel / CSV)',
         paragraphs: [
-          'El módulo "Lista de Precios" centraliza las cotizaciones de todos los proveedores de agroquímicos, fertilizantes y materiales del invernadero con sincronización directa a la nube.',
+          'El módulo "Lista de Precios" centraliza las cotizaciones de todos los proveedores de agroquímicos, fertilizantes y materiales del invernadero con sincronización directa a la nube. Además, todos los productos capturados o importados aquí aparecen automáticamente como opciones seleccionables dentro de Bitácora (Labores Culturales, Aplicaciones Foliares, Parchoneo y Riego) con cálculo automático de costo.',
         ],
         steps: [
           {

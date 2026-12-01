@@ -18,6 +18,7 @@ import {
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
+  buildUnifiedBitacoraProducts,
   calculateParchoneoRuleOfThree,
   formatMoneyMXN,
   getMinimumUnitCost,
@@ -31,6 +32,7 @@ import {
 export const ParchoneoCalculatorView: React.FC = () => {
   const {
     supplyItems,
+    supplyPriceList,
     supplyPurchases,
     aromaProducts,
     foliarParchoneos,
@@ -40,11 +42,8 @@ export const ParchoneoCalculatorView: React.FC = () => {
   } = useGreenhouse();
 
   const agrochemicals = useMemo(
-    () =>
-      supplyItems
-        .filter((s) => s.active !== false && s.area === 'invernadero')
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [supplyItems]
+    () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList),
+    [supplyItems, supplyPriceList]
   );
 
   const varietySuggestions = useMemo(() => {

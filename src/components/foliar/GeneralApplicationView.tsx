@@ -22,6 +22,7 @@ import {
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
+  buildUnifiedBitacoraProducts,
   calculateDoseCost,
   calculateGeneralAutoDose,
   formatMoneyMXN,
@@ -60,6 +61,7 @@ const createDefaultUnits = (): FoliarGeneralUnitBlock[] =>
 export const GeneralApplicationView: React.FC = () => {
   const {
     supplyItems,
+    supplyPriceList,
     supplyPurchases,
     foliarGeneralApplications,
     saveFoliarGeneralApplication,
@@ -68,11 +70,8 @@ export const GeneralApplicationView: React.FC = () => {
   } = useGreenhouse();
 
   const agrochemicals = useMemo(
-    () =>
-      supplyItems
-        .filter((s) => s.active !== false && s.area === 'invernadero')
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [supplyItems]
+    () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList),
+    [supplyItems, supplyPriceList]
   );
 
   const productById = useMemo(() => {

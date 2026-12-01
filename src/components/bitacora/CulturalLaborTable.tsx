@@ -19,7 +19,10 @@ import {
   BitacoraStatus,
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
-import { normalizeTlapizacoName } from '../../utils/foliarCalculations';
+import {
+  buildUnifiedBitacoraProducts,
+  normalizeTlapizacoName,
+} from '../../utils/foliarCalculations';
 
 const CUSTOM_ACTIVITIES_STORAGE_KEY = 'aroma_flower_custom_bitacora_activities_v1';
 const ADD_NEW_ACTIVITY_SENTINEL = '__ADD_NEW_ACTIVITY__';
@@ -62,8 +65,15 @@ export const CulturalLaborTable: React.FC = () => {
     bitacoraEntries,
     saveBitacoraEntry,
     deleteBitacoraEntry,
+    supplyItems,
+    supplyPriceList,
     currentUser,
   } = useGreenhouse();
+
+  const availableProducts = useMemo(
+    () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList, { includeAllAreas: true }),
+    [supplyItems, supplyPriceList]
+  );
 
   const todayIso = useMemo(() => getTodayLocalISO(), []);
 
@@ -680,12 +690,13 @@ export const CulturalLaborTable: React.FC = () => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FAF8F5] border-b border-stone-200 text-xs font-bold text-stone-600">
-                    <th className="py-3 pl-5 pr-3 w-[156px]">Fecha</th>
-                    <th className="py-3 px-3 w-[215px]">Módulo</th>
-                    <th className="py-3 px-3 min-w-[230px]">Actividad</th>
-                    <th className="py-3 px-3 w-[120px] text-right">Personal</th>
-                    <th className="py-3 px-3 w-[275px]">Status</th>
-                    <th className="py-3 pl-3 pr-5 w-[108px] text-right">Acciones</th>
+                    <th className="py-3 pl-5 pr-3 w-[150px]">Fecha</th>
+                    <th className="py-3 px-3 w-[195px]">Módulo</th>
+                    <th className="py-3 px-3 min-w-[210px]">Actividad</th>
+                    <th className="py-3 px-3 min-w-[195px]">Producto / Insumo</th>
+                    <th className="py-3 px-3 w-[105px] text-right">Personal</th>
+                    <th className="py-3 px-3 w-[255px]">Status</th>
+                    <th className="py-3 pl-3 pr-5 w-[100px] text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
@@ -816,6 +827,43 @@ export const CulturalLaborTable: React.FC = () => {
                               </option>
                             </select>
                           )}
+                        </td>
+
+                        {/* 3b. Producto / Insumo utilizado (opcional, desde Lista de Precios e Insumos) */}
+                        <td className="py-3 px-3">
+                          <select
+                            aria-label="Producto o insumo utilizado"
+                            value={String(row.extraData?.productId || '')}
+                            onChange={(e) => {
+                              const nextId = e.target.value;
+                              const chosen = availableProducts.find((p) => p.id === nextId);
+                              commitRowUpdate(
+                                row,
+                                {
+                                  extraData: {
+                                    ...(row.extraData || {}),
+                                    productId: nextId,
+                                    productName: chosen ? chosen.name : '',
+                                  },
+                                },
+                                true
+                              );
+                            }}
+                            className="w-full h-10 px-2.5 rounded-lg border border-stone-200 bg-white text-sm text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                          >
+                            <option value="">Ninguno (opcional)</option>
+                            {availableProducts.map((prod) => (
+                              <option key={prod.id} value={prod.id}>
+                                {prod.name}
+                              </option>
+                            ))}
+                            {row.extraData?.productId &&
+                              !availableProducts.some((p) => p.id === row.extraData?.productId) && (
+                                <option value={String(row.extraData.productId)}>
+                                  {String(row.extraData.productName || row.extraData.productId)}
+                                </option>
+                              )}
+                          </select>
                         </td>
 
                         {/* 4. Personal */}
@@ -1138,6 +1186,45 @@ export const CulturalLaborTable: React.FC = () => {
                           </option>
                         </select>
                       )}
+                    </div>
+
+                    {/* Producto / Insumo utilizado (opcional) */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Producto / Insumo utilizado (opcional)
+                      </label>
+                      <select
+                        value={String(row.extraData?.productId || '')}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          const chosen = availableProducts.find((p) => p.id === nextId);
+                          commitRowUpdate(
+                            row,
+                            {
+                              extraData: {
+                                ...(row.extraData || {}),
+                                productId: nextId,
+                                productName: chosen ? chosen.name : '',
+                              },
+                            },
+                            true
+                          );
+                        }}
+                        className="w-full h-11 px-3 rounded-xl border border-stone-200 bg-white text-sm text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                      >
+                        <option value="">Ninguno (opcional)</option>
+                        {availableProducts.map((prod) => (
+                          <option key={prod.id} value={prod.id}>
+                            {prod.name}
+                          </option>
+                        ))}
+                        {row.extraData?.productId &&
+                          !availableProducts.some((p) => p.id === row.extraData?.productId) && (
+                            <option value={String(row.extraData.productId)}>
+                              {String(row.extraData.productName || row.extraData.productId)}
+                            </option>
+                          )}
+                      </select>
                     </div>
 
                     {/* Personal + Status */}

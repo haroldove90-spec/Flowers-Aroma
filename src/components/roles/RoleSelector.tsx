@@ -12,6 +12,7 @@ import {
   UserCog,
   LogOut,
   ClipboardList,
+  Store,
 } from 'lucide-react';
 import { ROLES, UserRole } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
@@ -20,6 +21,7 @@ import { PWAHomeInstallBanner } from '../common/PWAInstallButton';
 const ROLE_ICON_MAP: Record<UserRole, React.ComponentType<{ className?: string }>> = {
   admin: ShieldCheck,
   ventas: TrendingUp,
+  pos: Store,
   bitacora: ClipboardList,
   produccion: PackageCheck,
   perfil: UserCog,
@@ -43,6 +45,8 @@ export const RoleSelector: React.FC = () => {
       setActiveView('admin_panel');
     } else if (roleId === 'ventas') {
       setActiveView('ventas_operacion');
+    } else if (roleId === 'pos') {
+      setActiveView('pos_caja');
     } else if (roleId === 'bitacora') {
       setActiveView('bitacora');
     } else if (roleId === 'produccion') {
@@ -83,7 +87,7 @@ export const RoleSelector: React.FC = () => {
           </div>
           <p className="mt-2 text-xs sm:text-sm text-stone-600 max-w-md">
             {currentUser?.role === 'admin'
-              ? 'Tu cuenta Admin tiene acceso completo a los 3 roles: Admin, Ventas y Bitácora.'
+              ? 'Tu cuenta Admin tiene acceso completo a los 4 roles: Admin, Ventas, POS y Bitácora.'
               : 'Selecciona el área de trabajo a la que deseas ingresar.'}
           </p>
         </div>
@@ -101,7 +105,9 @@ export const RoleSelector: React.FC = () => {
               ? 'max-w-sm mx-auto grid-cols-1'
               : activeRoles.length === 2
               ? 'max-w-2xl mx-auto grid-cols-1 sm:grid-cols-2'
-              : 'max-w-4xl mx-auto grid-cols-1 sm:grid-cols-3'
+              : activeRoles.length === 3
+              ? 'max-w-4xl mx-auto grid-cols-1 sm:grid-cols-3'
+              : 'max-w-5xl mx-auto grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
           }`}
         >
           {activeRoles.map((role) => {

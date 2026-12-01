@@ -7,6 +7,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
+import { buildUnifiedBitacoraProducts } from '../../utils/foliarCalculations';
 import { GeneralApplicationView } from './GeneralApplicationView';
 import { ParchoneoCalculatorView } from './ParchoneoCalculatorView';
 import { AgrochemicalsCatalogPanel } from './AgrochemicalsCatalogPanel';
@@ -21,13 +22,14 @@ interface FoliarApplicationsViewProps {
 export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
   embedded = false,
 }) => {
-  const { supplyItems, setActiveView, canAccessModule, foliarParchoneos } = useGreenhouse();
+  const { supplyItems, supplyPriceList, setActiveView, canAccessModule, foliarParchoneos } =
+    useGreenhouse();
   const [subView, setSubView] = useState<FoliarSubView>('general');
   const [showCatalog, setShowCatalog] = useState(false);
 
   const agrochemicalCount = useMemo(
-    () => supplyItems.filter((s) => s.active !== false && s.area === 'invernadero').length,
-    [supplyItems]
+    () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList).length,
+    [supplyItems, supplyPriceList]
   );
 
   return (

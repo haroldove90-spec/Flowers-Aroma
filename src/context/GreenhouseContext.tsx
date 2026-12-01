@@ -2574,9 +2574,13 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const resolveUserWorkspaceRole = (user: AppUser): UserRole => {
     const info = getUserRoleDisplayInfo(user);
     if (info.roleId === 'admin') return 'admin';
+    if (info.roleId === 'pos') return 'pos';
     if (info.roleId === 'bitacora') return 'bitacora';
     if (info.roleId === 'ventas') return 'ventas';
     const allowed = getAllowedModulesForUser(user);
+    if (allowed.length === 1 && allowed[0] === 'pos_caja') {
+      return 'pos';
+    }
     if (allowed.includes('bitacora') && !allowed.includes('ventas_operacion')) {
       return 'bitacora';
     }
@@ -2588,7 +2592,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const cfg = ROLES.find((r) => r.id === role);
     if (!cfg || cfg.enabled === false) return false;
     if (hasFullAccess(currentUser)) {
-      return role === 'admin' || role === 'ventas' || role === 'bitacora';
+      return role === 'admin' || role === 'ventas' || role === 'pos' || role === 'bitacora';
     }
     return role === resolveUserWorkspaceRole(currentUser);
   };

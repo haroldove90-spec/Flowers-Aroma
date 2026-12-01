@@ -95,12 +95,15 @@ export const Sidebar: React.FC = () => {
         return allMainModules;
       case 'ventas':
         return [
-          { id: 'pos_caja', label: 'POS (Punto de Venta)', icon: Store },
           { id: 'ventas_operacion', label: 'Ventas, Remisiones y Cobranza', icon: Truck },
           { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', icon: TrendingUp },
           { id: 'produccion_dia', label: 'Producción e Inventario', icon: PackageCheck },
           { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
           { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
+        ].filter((item) => canAccessModule(item.id));
+      case 'pos':
+        return [
+          { id: 'pos_caja', label: 'POS (Punto de Venta)', icon: Store },
         ].filter((item) => canAccessModule(item.id));
       case 'bitacora':
         return [
@@ -177,6 +180,8 @@ export const Sidebar: React.FC = () => {
                 ? 'Rol Admin'
                 : activeRole === 'ventas'
                 ? 'Rol Ventas'
+                : activeRole === 'pos'
+                ? 'Rol POS'
                 : 'Rol Bitácora'
               : getUserRoleDisplayInfo(currentUser).label}
           </span>
