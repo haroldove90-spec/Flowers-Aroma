@@ -2819,6 +2819,29 @@ export function exportSingleApplicationSheetPdf(app: GreenhouseApplication) {
 
 // ==================== 15. CONTROL DE COSTOS DE PRODUCCIÓN Y UTILIDAD REAL ====================
 
+export interface CostPerStemCategoryRow {
+  label: string;
+  isAnnual?: boolean;
+  annualBudget?: number;
+  monthlyBudget: number;
+  targetCostPerStem: number;
+  actualSpent: number;
+  realCostPerStem: number;
+  sharePct: number;
+}
+
+export interface MonthlyStemHistoryRow {
+  monthKey: string;
+  packages: number;
+  stems: number;
+  productionCost: number;
+  totalCost: number;
+  costPerStem: number;
+  costPerPackage: number;
+  avgSalePricePerStem: number;
+  marginPerStem: number;
+}
+
 export interface CostAnalysisExportData {
   periodLabel: string;
   stemsPerPackage: number;
@@ -2839,6 +2862,11 @@ export interface CostAnalysisExportData {
   avgSalePricePerPackage: number;
   netProfit: number;
   profitMarginPct: number;
+  generalAvgCostPerStem?: number;
+  targetCostPerStem?: number;
+  budgetMonthLabel?: string;
+  stemCategoryRows?: CostPerStemCategoryRow[];
+  monthlyStemHistory?: MonthlyStemHistoryRow[];
 }
 
 export function exportCostAnalysisExcel(data: CostAnalysisExportData) {
@@ -2862,6 +2890,8 @@ export function exportCostAnalysisExcel(data: CostAnalysisExportData) {
     [],
     ['COSTOS UNITARIOS Y UTILIDAD REAL', 'RESULTADO'],
     ['Costo Real por Tallo Producido ($)', Number(data.costPerStem.toFixed(4))],
+    ['Costo Promedio General Histórico por Tallo ($)', Number((data.generalAvgCostPerStem ?? data.costPerStem).toFixed(4))],
+    ['Costo Objetivo por Tallo según Presupuesto ($)', Number((data.targetCostPerStem ?? 0).toFixed(4))],
     ['Costo Real por Paquete en Invernadero ($)', Number(data.costPerPackageGreenhouse.toFixed(2))],
     ['Costo de Llevar 1 Paquete al Punto de Venta ($)', Number(data.deliveryCostPerPackage.toFixed(2))],
     ['Costo Total Puesto en Punto de Venta ($/paq.)', Number(data.totalCostPerPackageDelivered.toFixed(2))],
@@ -2873,6 +2903,67 @@ export function exportCostAnalysisExcel(data: CostAnalysisExportData) {
   const ws = XLSX.utils.aoa_to_sheet(rows);
   setColumnWidths(ws, rows);
   XLSX.utils.book_append_sheet(wb, ws, 'Costos y Utilidad');
+
+  if (data.stemCategoryRows && data.stemCategoryRows.length > 0) {
+    const stemRows: any[][] = [
+      [`DESGLOSE DE COSTO POR TALLO (${data.stemsPerPackage} TALLOS/PAQUETE) — MES ${data.budgetMonthLabel || ''}`],
+      [],
+      [
+        'Rubro de Costo',
+        'Base Presupuesto',
+        'Presupuesto Mensual ($)',
+        'Costo Objetivo / Tallo ($)',
+        'Gasto Real Mes ($)',
+        'Costo Real / Tallo ($)',
+        '% Participación',
+      ],
+      ...data.stemCategoryRows.map((r) => [
+        r.label,
+        r.isAnnual ? `Anual $${Number(r.annualBudget || 0).toLocaleString('es-MX')} ÷ 12` : 'Mensual',
+        Number(r.monthlyBudget.toFixed(2)),
+        Number(r.targetCostPerStem.toFixed(4)),
+        Number(r.actualSpent.toFixed(2)),
+        Number(r.realCostPerStem.toFixed(4)),
+        `${r.sharePct.toFixed(1)}%`,
+      ]),
+    ];
+    const wsStem = XLSX.utils.aoa_to_sheet(stemRows);
+    setColumnWidths(wsStem, stemRows);
+    XLSX.utils.book_append_sheet(wb, wsStem, 'Costo por Tallo');
+  }
+
+  if (data.monthlyStemHistory && data.monthlyStemHistory.length > 0) {
+    const histRows: any[][] = [
+      ['HISTÓRICO MENSUAL DE COSTO POR TALLO Y PROMEDIO GENERAL'],
+      [],
+      [
+        'Mes',
+        'Paquetes',
+        `Tallos (×${data.stemsPerPackage})`,
+        'Costo Producción ($)',
+        'Costo Total (+Viajes) ($)',
+        'Costo / Tallo ($)',
+        'Costo / Paquete ($)',
+        'Precio Prom. / Tallo ($)',
+        'Margen / Tallo ($)',
+      ],
+      ...data.monthlyStemHistory.map((h) => [
+        h.monthKey,
+        h.packages,
+        h.stems,
+        Number(h.productionCost.toFixed(2)),
+        Number(h.totalCost.toFixed(2)),
+        Number(h.costPerStem.toFixed(4)),
+        Number(h.costPerPackage.toFixed(2)),
+        Number(h.avgSalePricePerStem.toFixed(4)),
+        Number(h.marginPerStem.toFixed(4)),
+      ]),
+    ];
+    const wsHist = XLSX.utils.aoa_to_sheet(histRows);
+    setColumnWidths(wsHist, histRows);
+    XLSX.utils.book_append_sheet(wb, wsHist, 'Histórico Mensual');
+  }
+
   XLSX.writeFile(wb, `AromaFlower_Control_Costos_${todayIso()}.xlsx`);
 }
 
@@ -2880,15 +2971,23 @@ export function exportCostAnalysisPdf(data: CostAnalysisExportData) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   addPdfHeader(
     doc,
-    'Análisis de Costos de Producción y Utilidad Real',
-    `Periodo: ${data.periodLabel} • ${data.totalPackagesProduced.toLocaleString()} paquetes (${data.totalStemsProduced.toLocaleString()} tallos)`
+    'Análisis de Costo por Tallo y Utilidad Real',
+    `Periodo: ${data.periodLabel} • ${data.totalPackagesProduced.toLocaleString()} paquetes (${data.totalStemsProduced.toLocaleString()} tallos · ${data.stemsPerPackage} tallos/paq.)`
   );
 
   autoTable(doc, {
     startY: 34,
-    head: [['Indicador Unitario Clave', 'Valor Real']],
+    head: [['Indicador Unitario Clave', 'Valor']],
     body: [
-      ['Costo Real por 1 Tallo Producido', `$${data.costPerStem.toFixed(2)} MXN`],
+      ['Costo Real por 1 Tallo Producido (Periodo)', `$${data.costPerStem.toFixed(3)} MXN`],
+      [
+        'Costo Promedio General Histórico por Tallo',
+        `$${(data.generalAvgCostPerStem ?? data.costPerStem).toFixed(3)} MXN`,
+      ],
+      [
+        'Costo Objetivo por Tallo (Presupuesto Mensual)',
+        `$${(data.targetCostPerStem ?? 0).toFixed(3)} MXN`,
+      ],
       [`Costo Real por 1 Paquete (${data.stemsPerPackage} tallos) en Invernadero`, fmtMoney(data.costPerPackageGreenhouse)],
       ['Costo de Traslado al Punto de Venta (por Paquete)', fmtMoney(data.deliveryCostPerPackage)],
       ['Costo Total Puesto en Punto de Venta (por Paquete)', fmtMoney(data.totalCostPerPackageDelivered)],
@@ -2896,11 +2995,11 @@ export function exportCostAnalysisPdf(data: CostAnalysisExportData) {
     ],
     theme: 'grid',
     headStyles: { fillColor: BURGUNDY, textColor: 255, fontSize: 9 },
-    styles: { fontSize: 9, cellPadding: 2.5 },
+    styles: { fontSize: 8.6, cellPadding: 2.3 },
     columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } },
   });
 
-  const y = ((doc as any).lastAutoTable?.finalY || 80) + 8;
+  let y = ((doc as any).lastAutoTable?.finalY || 90) + 7;
   autoTable(doc, {
     startY: y,
     head: [['Estado de Resultados Operativo', 'Monto ($ MXN)']],
@@ -2919,10 +3018,44 @@ export function exportCostAnalysisPdf(data: CostAnalysisExportData) {
     ],
     theme: 'grid',
     headStyles: { fillColor: OLIVE, textColor: 255, fontSize: 9 },
-    footStyles: { fillColor: BLACK, textColor: [195, 162, 93], fontSize: 10 },
-    styles: { fontSize: 9, cellPadding: 2.5 },
+    footStyles: { fillColor: BLACK, textColor: [195, 162, 93], fontSize: 9.5 },
+    styles: { fontSize: 8.6, cellPadding: 2.3 },
     columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } },
   });
+
+  if (data.stemCategoryRows && data.stemCategoryRows.length > 0) {
+    y = ((doc as any).lastAutoTable?.finalY || 150) + 7;
+    if (y > 230) {
+      doc.addPage();
+      y = 20;
+    }
+    autoTable(doc, {
+      startY: y,
+      head: [[
+        `Aporte al Costo por Tallo (${data.budgetMonthLabel || 'Mes'})`,
+        'Presup./Mes',
+        'Obj./Tallo',
+        'Real Mes',
+        'Real/Tallo',
+      ]],
+      body: data.stemCategoryRows.map((r) => [
+        r.label,
+        fmtMoney(r.monthlyBudget),
+        `$${r.targetCostPerStem.toFixed(3)}`,
+        fmtMoney(r.actualSpent),
+        `$${r.realCostPerStem.toFixed(3)}`,
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: BURGUNDY, textColor: 255, fontSize: 8.2 },
+      styles: { fontSize: 8, cellPadding: 2 },
+      columnStyles: {
+        1: { halign: 'right' },
+        2: { halign: 'right', fontStyle: 'bold' },
+        3: { halign: 'right' },
+        4: { halign: 'right', fontStyle: 'bold' },
+      },
+    });
+  }
 
   addPdfPageFooters(doc);
   doc.save(`AromaFlower_Control_Costos_${todayIso()}.pdf`);

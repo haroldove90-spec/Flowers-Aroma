@@ -66,7 +66,7 @@ export const CostControlView: React.FC = () => {
   const firstDayOfMonth = `${today.slice(0, 7)}-01`;
   const [dateFrom, setDateFrom] = useState<string>(firstDayOfMonth);
   const [dateTo, setDateTo] = useState<string>(today);
-  const [stemsPerPackageStr, setStemsPerPackageStr] = useState<string>('25');
+  const [stemsPerPackageStr, setStemsPerPackageStr] = useState<string>('24');
 
   // Monthly Budget vs Actual state
   const [budgetMonth, setBudgetMonth] = useState<string>(today.slice(0, 7));
@@ -77,7 +77,7 @@ export const CostControlView: React.FC = () => {
   const [showBudgetSqlBanner, setShowBudgetSqlBanner] = useState<boolean>(false);
   const [copiedBudgetSql, setCopiedBudgetSql] = useState<boolean>(false);
 
-  const stemsPerPackage = Math.max(1, parseIntPos(stemsPerPackageStr) || 25);
+  const stemsPerPackage = Math.max(1, parseIntPos(stemsPerPackageStr) || 24);
 
   const inRange = (isoDate?: string) => {
     if (useAllHistory) return true;
@@ -381,6 +381,189 @@ export const CostControlView: React.FC = () => {
     stemsPerPackage,
   ]);
 
+  // ==================== COSTO POR TALLO POR RUBRO + PROMEDIO GENERAL HISTÓRICO ====================
+  const stemCostAnalytics = useMemo(() => {
+    const monthStemsReal = monthlyBudgetAnalysis.monthStems;
+    const monthStemsTarget = monthlyBudgetAnalysis.monthlyStemsTarget;
+
+    // 1. Aportación por cada rubro al costo de 1 tallo (Objetivo vs. Real del mes seleccionado)
+    const categoryRows = monthlyBudgetAnalysis.rows.map((r) => {
+      const targetCostPerStem = monthStemsTarget > 0 ? r.monthlyBudget / monthStemsTarget : 0;
+      const realCostPerStem = monthStemsReal > 0 ? r.totalActual / monthStemsReal : 0;
+      const sharePct =
+        monthlyBudgetAnalysis.totalActual > 0
+          ? (r.totalActual / monthlyBudgetAnalysis.totalActual) * 100
+          : monthlyBudgetAnalysis.totalBudget > 0
+          ? (r.monthlyBudget / monthlyBudgetAnalysis.totalBudget) * 100
+          : 0;
+      return {
+        key: r.key,
+        label: r.label,
+        description: r.description,
+        isAnnual: r.isAnnual,
+        annualBudget: r.annualBudget,
+        monthlyBudget: r.monthlyBudget,
+        actualSpent: r.totalActual,
+        targetCostPerStem,
+        realCostPerStem,
+        sharePct,
+      };
+    });
+
+    const realMonthCostPerStem =
+      monthStemsReal > 0 ? monthlyBudgetAnalysis.totalActual / monthStemsReal : 0;
+    const realMonthCostPerPackage =
+      monthlyBudgetAnalysis.monthPackages > 0
+        ? monthlyBudgetAnalysis.totalActual / monthlyBudgetAnalysis.monthPackages
+        : 0;
+
+    // 2. Histórico mensual de costo por tallo y Promedio General Acumulado
+    const monthsSet = new Set<string>();
+    dailyProductions.forEach((p) => {
+      if (p.productionDate) monthsSet.add(p.productionDate.slice(0, 7));
+    });
+    payrollWeeks.forEach((w) => {
+      const d = w.endDate || w.startDate;
+      if (d) monthsSet.add(d.slice(0, 7));
+    });
+    supplyPurchases.forEach((p) => {
+      if (p.purchaseDate) monthsSet.add(p.purchaseDate.slice(0, 7));
+    });
+    supplierPayments.forEach((s) => {
+      if (s.paymentDate) monthsSet.add(s.paymentDate.slice(0, 7));
+    });
+    pantryWeeklyPurchases.forEach((p) => {
+      if (p.purchaseDate && p.status === 'comprada') monthsSet.add(p.purchaseDate.slice(0, 7));
+    });
+    truckLoads.forEach((l) => {
+      if (l.loadDate) monthsSet.add(l.loadDate.slice(0, 7));
+    });
+
+    const sortedMonths = Array.from(monthsSet).filter(Boolean).sort((a, b) => b.localeCompare(a));
+
+    const monthlyHistory = sortedMonths.map((mk) => {
+      const match = (iso?: string) => (iso || '').slice(0, 7) === mk;
+      const pkgs = dailyProductions
+        .filter((p) => match(p.productionDate))
+        .reduce((a, p) => a + Number(p.grandTotal || 0), 0);
+      const stems = pkgs * stemsPerPackage;
+
+      const pay = payrollWeeks
+        .filter((w) => match(w.endDate || w.startDate))
+        .reduce((a, w) => a + Number(w.grandTotalPay || 0), 0);
+      const pur = supplyPurchases
+        .filter((p) => match(p.purchaseDate))
+        .reduce((a, p) => a + Number(p.totalCost || 0), 0);
+      const app = greenhouseApplications
+        .filter((g) => match(g.applicationDate))
+        .reduce((a, g) => a + Number(g.totalCost || 0), 0);
+      const unlinkedPan = pantryWeeklyPurchases
+        .filter((p) => match(p.purchaseDate) && p.status === 'comprada' && !p.linkedSupplyPurchaseId)
+        .reduce((a, p) => a + Number(p.actualTotal || p.estimatedTotal || 0), 0);
+      const sup = supplierPayments
+        .filter((s) => match(s.paymentDate))
+        .reduce((a, s) => a + Number(s.paidAmount || s.amount || 0), 0);
+      const trips = truckLoads
+        .filter((l) => match(l.loadDate))
+        .reduce((a, l) => a + Number(l.totalExpenses || 0), 0);
+
+      const suppliesPart = pur > 0 ? pur : app;
+      const productionCost = round2(pay + suppliesPart + unlinkedPan + sup);
+      const totalCost = round2(productionCost + trips);
+
+      const remRev = remissionNotes
+        .filter((n) => match(n.noteDate))
+        .reduce((a, n) => a + Number(n.totalAmount || 0), 0);
+      const remPkgs = remissionNotes
+        .filter((n) => match(n.noteDate))
+        .reduce((a, n) => a + Number(n.totalPackages || 0), 0);
+      const legRev = dailySales
+        .filter((s) => match(s.saleDate))
+        .reduce((a, s) => a + Number(s.totalAmount || 0), 0);
+      const legPkgs = dailySales
+        .filter((s) => match(s.saleDate))
+        .reduce((a, s) => a + Number(s.totalPackages || 0), 0);
+
+      const totalRev = round2(remRev + legRev);
+      const soldPkgs = remPkgs + legPkgs;
+      const soldStems = soldPkgs * stemsPerPackage;
+
+      const costPerStem = stems > 0 ? productionCost / stems : 0;
+      const costPerPackage = pkgs > 0 ? productionCost / pkgs : 0;
+      const avgSalePricePerStem = soldStems > 0 ? totalRev / soldStems : 0;
+      const marginPerStem = avgSalePricePerStem > 0 && costPerStem > 0 ? avgSalePricePerStem - costPerStem : 0;
+
+      return {
+        monthKey: mk,
+        packages: pkgs,
+        stems,
+        productionCost,
+        totalCost,
+        costPerStem,
+        costPerPackage,
+        avgSalePricePerStem,
+        marginPerStem,
+      };
+    });
+
+    const totalHistPackages = monthlyHistory.reduce((a, m) => a + m.packages, 0);
+    const totalHistStems = monthlyHistory.reduce((a, m) => a + m.stems, 0);
+    const totalHistProdCost = round2(monthlyHistory.reduce((a, m) => a + m.productionCost, 0));
+    const totalHistAllCost = round2(monthlyHistory.reduce((a, m) => a + m.totalCost, 0));
+
+    // Promedio general ponderado (Total Costos Históricos ÷ Total Tallos Históricos)
+    const generalAvgCostPerStem = totalHistStems > 0 ? totalHistProdCost / totalHistStems : 0;
+    const generalAvgDeliveredCostPerStem = totalHistStems > 0 ? totalHistAllCost / totalHistStems : 0;
+    const generalAvgCostPerPackage =
+      totalHistPackages > 0 ? totalHistProdCost / totalHistPackages : 0;
+
+    const monthsWithProd = monthlyHistory.filter((m) => m.stems > 0);
+    const simpleMonthlyAvgCostPerStem =
+      monthsWithProd.length > 0
+        ? monthsWithProd.reduce((a, m) => a + m.costPerStem, 0) / monthsWithProd.length
+        : 0;
+
+    return {
+      categoryRows,
+      realMonthCostPerStem,
+      realMonthCostPerPackage,
+      monthlyHistory,
+      totalHistPackages,
+      totalHistStems,
+      totalHistProdCost,
+      totalHistAllCost,
+      generalAvgCostPerStem,
+      generalAvgDeliveredCostPerStem,
+      generalAvgCostPerPackage,
+      simpleMonthlyAvgCostPerStem,
+      activeMonthsCount: monthsWithProd.length,
+    };
+  }, [
+    monthlyBudgetAnalysis,
+    dailyProductions,
+    payrollWeeks,
+    supplyPurchases,
+    greenhouseApplications,
+    pantryWeeklyPurchases,
+    supplierPayments,
+    truckLoads,
+    remissionNotes,
+    dailySales,
+    stemsPerPackage,
+  ]);
+
+  const enrichedExportData: CostAnalysisExportData = useMemo(
+    () => ({
+      ...analysis.exportData,
+      generalAvgCostPerStem: stemCostAnalytics.generalAvgCostPerStem,
+      targetCostPerStem: monthlyBudgetAnalysis.targetCostPerStem,
+      budgetMonthLabel: budgetMonth,
+      stemCategoryRows: stemCostAnalytics.categoryRows,
+      monthlyStemHistory: stemCostAnalytics.monthlyHistory,
+    }),
+    [analysis.exportData, stemCostAnalytics, monthlyBudgetAnalysis.targetCostPerStem, budgetMonth]
+  );
+
   const handleStartEditBudget = () => {
     setBudgetDraft(JSON.parse(JSON.stringify(monthlyBudgetConfig)));
     setIsEditingBudget(true);
@@ -437,7 +620,7 @@ export const CostControlView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => exportCostAnalysisExcel(analysis.exportData)}
+              onClick={() => exportCostAnalysisExcel(enrichedExportData)}
               className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#535B28] hover:bg-[#3b411c] text-white text-xs font-bold transition cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4 text-[#C3A25D]" />
@@ -445,7 +628,7 @@ export const CostControlView: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => exportCostAnalysisPdf(analysis.exportData)}
+              onClick={() => exportCostAnalysisPdf(enrichedExportData)}
               className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#C3A25D] hover:bg-[#d6be83] text-[#000000] text-xs font-bold transition cursor-pointer"
             >
               <FileText className="w-4 h-4" />
@@ -528,11 +711,11 @@ export const CostControlView: React.FC = () => {
             </span>
             <Flower2 className="w-5 h-5 text-[#5C1125]" />
           </div>
-          <p className="text-3xl font-black text-[#000000]">
-            {fmtMoney(analysis.costPerStem, 2)}
+          <p className="text-3xl font-black text-[#000000] tabular-nums">
+            {fmtMoney(analysis.costPerStem, 3)}
           </p>
-          <p className="text-[11px] text-stone-500">
-            Sobre {analysis.totalStemsProduced.toLocaleString()} tallos producidos ({stemsPerPackage}/paq.)
+          <p className="text-[11px] text-stone-500 tabular-nums">
+            Sobre {analysis.totalStemsProduced.toLocaleString('es-MX')} tallos producidos ({stemsPerPackage}/paq.)
           </p>
         </div>
 
@@ -543,11 +726,11 @@ export const CostControlView: React.FC = () => {
             </span>
             <Package className="w-5 h-5 text-[#535B28]" />
           </div>
-          <p className="text-3xl font-black text-[#535B28]">
+          <p className="text-3xl font-black text-[#535B28] tabular-nums">
             {fmtMoney(analysis.costPerPackageGreenhouse)}
           </p>
-          <p className="text-[11px] text-stone-500">
-            Sobre {analysis.totalPackagesProduced.toLocaleString()} paquetes cortados
+          <p className="text-[11px] text-stone-500 tabular-nums">
+            Sobre {analysis.totalPackagesProduced.toLocaleString('es-MX')} paquetes cortados
           </p>
         </div>
 
@@ -558,10 +741,10 @@ export const CostControlView: React.FC = () => {
             </span>
             <Truck className="w-5 h-5 text-[#8a6d2b]" />
           </div>
-          <p className="text-3xl font-black text-[#000000]">
+          <p className="text-3xl font-black text-[#000000] tabular-nums">
             {fmtMoney(analysis.totalCostPerPackageDelivered)}
           </p>
-          <p className="text-[11px] text-stone-500">
+          <p className="text-[11px] text-stone-500 tabular-nums">
             Invernadero ({fmtMoney(analysis.costPerPackageGreenhouse)}) + Traslado ({fmtMoney(analysis.deliveryCostPerPackage)})
           </p>
         </div>
@@ -583,10 +766,258 @@ export const CostControlView: React.FC = () => {
               <TrendingDown className="w-5 h-5 text-rose-300" />
             )}
           </div>
-          <p className="text-3xl font-black">{fmtMoney(analysis.netProfit)}</p>
+          <p className="text-3xl font-black tabular-nums">{fmtMoney(analysis.netProfit)}</p>
           <p className="text-[11px] text-[#d6be83]">
             Margen Real: <strong className="text-white">{analysis.profitMarginPct.toFixed(1)}%</strong> &bull; Precio Prom.: {fmtMoney(analysis.avgSalePricePerPackage)}/paq.
           </p>
+        </div>
+      </div>
+
+      {/* ==================== COSTO DE PRODUCCIÓN POR TALLO Y PROMEDIO GENERAL ==================== */}
+      <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+        <div className="px-5 py-4 bg-[#FAF8F5] border-b border-stone-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Flower2 className="w-5 h-5 text-[#5C1125] shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold text-[#000000]">
+                Costo de Producción por Tallo y Promedio General
+              </h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Desglose exacto de cuánto cuesta producir 1 tallo de rosa (base {stemsPerPackage} tallos/paquete) por rubro y tendencia mensual histórica.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs font-bold text-stone-600">Mes de desglose:</span>
+            <input
+              type="month"
+              value={budgetMonth}
+              onChange={(e) => setBudgetMonth(e.target.value)}
+              className="px-2.5 py-1.5 border border-stone-300 rounded-lg text-xs font-bold bg-white tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div className="p-5 space-y-5">
+          {/* 3 Executive Stem Cost KPIs */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="p-4 rounded-xl bg-[#FAF8F5] border border-stone-200">
+              <p className="text-xs font-bold text-[#5C1125] uppercase tracking-wide">
+                Costo Real por Tallo ({budgetMonth})
+              </p>
+              <p className="text-2xl sm:text-3xl font-black text-[#000000] tabular-nums mt-1">
+                {stemCostAnalytics.realMonthCostPerStem > 0
+                  ? `${fmtMoney(stemCostAnalytics.realMonthCostPerStem, 3)} / tallo`
+                  : 'Sin producción en mes'}
+              </p>
+              <p className="text-[11px] text-stone-600 mt-1 tabular-nums">
+                {monthlyBudgetAnalysis.monthPackages > 0
+                  ? `${fmtMoney(stemCostAnalytics.realMonthCostPerPackage)}/paq. · ${monthlyBudgetAnalysis.monthStems.toLocaleString('es-MX')} tallos (${monthlyBudgetAnalysis.monthPackages.toLocaleString('es-MX')} paq.)`
+                  : 'Registra producción diaria en este mes para calcular el costo real mensual.'}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#FAF8F5] border border-stone-200">
+              <p className="text-xs font-bold text-[#535B28] uppercase tracking-wide">
+                Costo Promedio General Histórico
+              </p>
+              <p className="text-2xl sm:text-3xl font-black text-[#535B28] tabular-nums mt-1">
+                {stemCostAnalytics.generalAvgCostPerStem > 0
+                  ? `${fmtMoney(stemCostAnalytics.generalAvgCostPerStem, 3)} / tallo`
+                  : '$0.000 / tallo'}
+              </p>
+              <p className="text-[11px] text-stone-600 mt-1 tabular-nums">
+                {stemCostAnalytics.activeMonthsCount > 0
+                  ? `Ponderado sobre ${stemCostAnalytics.totalHistStems.toLocaleString('es-MX')} tallos en ${stemCostAnalytics.activeMonthsCount} mes(es) · ${fmtMoney(stemCostAnalytics.generalAvgCostPerPackage)}/paq.`
+                  : 'Se calculará automáticamente conforme registres producción y gastos.'}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#FAF8F5] border border-stone-200">
+              <p className="text-xs font-bold text-[#8a6d2b] uppercase tracking-wide">
+                Costo Objetivo por Tallo (Presupuesto)
+              </p>
+              <p className="text-2xl sm:text-3xl font-black text-[#000000] tabular-nums mt-1">
+                {fmtMoney(monthlyBudgetAnalysis.targetCostPerStem, 3)} / tallo
+              </p>
+              <p className="text-[11px] text-stone-600 mt-1 tabular-nums">
+                {fmtMoney(monthlyBudgetAnalysis.totalBudget)}/mes ÷ {monthlyBudgetAnalysis.monthlyStemsTarget.toLocaleString('es-MX')} tallos ({fmtMoney(monthlyBudgetAnalysis.targetCostPerPackage)}/paq.)
+              </p>
+            </div>
+          </div>
+
+          {/* Per-Category Stem Cost Breakdown Table */}
+          <div className="overflow-x-auto border border-stone-200 rounded-xl">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#FAF8F5] border-b border-stone-200 text-[11px] font-bold text-stone-500">
+                  <th className="py-2.5 pl-4 pr-2">Rubro que Interviene en el Costo</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Presupuesto / Mes</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Costo Objetivo / Tallo</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Gasto Real ({budgetMonth})</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Costo Real / Tallo</th>
+                  <th className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">% del Costo</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {stemCostAnalytics.categoryRows.map((row) => (
+                  <tr key={row.key} className="hover:bg-[#FAF8F5]/70">
+                    <td className="py-2.5 pl-4 pr-2 min-w-[200px]">
+                      <p className="font-bold text-[#000000]">{row.label}</p>
+                      {row.isAnnual && (
+                        <p className="text-[11px] text-[#8a6d2b] font-semibold">
+                          Presupuesto anual {fmtMoney(row.annualBudget || 0)} ÷ 12 meses
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-semibold text-stone-700 tabular-nums whitespace-nowrap">
+                      {fmtMoney(row.monthlyBudget)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-bold text-[#535B28] tabular-nums whitespace-nowrap">
+                      {fmtMoney(row.targetCostPerStem, 3)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-semibold text-stone-700 tabular-nums whitespace-nowrap">
+                      {fmtMoney(row.actualSpent)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-black text-[#5C1125] tabular-nums whitespace-nowrap">
+                      {monthlyBudgetAnalysis.monthStems > 0
+                        ? fmtMoney(row.realCostPerStem, 3)
+                        : '—'}
+                    </td>
+                    <td className="py-2.5 pl-2 pr-4 text-right font-bold text-stone-600 tabular-nums whitespace-nowrap">
+                      {row.sharePct.toFixed(1)}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-[#000000] text-white font-black text-xs">
+                  <td className="py-3 pl-4 pr-2 text-[#C3A25D]">
+                    TOTAL COSTO DE PRODUCCIÓN POR TALLO ({stemsPerPackage} tallos/paq.)
+                  </td>
+                  <td className="py-3 px-2 text-right tabular-nums">
+                    {fmtMoney(monthlyBudgetAnalysis.totalBudget)}
+                  </td>
+                  <td className="py-3 px-2 text-right tabular-nums text-[#C3A25D]">
+                    {fmtMoney(monthlyBudgetAnalysis.targetCostPerStem, 3)} / tallo
+                  </td>
+                  <td className="py-3 px-2 text-right tabular-nums">
+                    {fmtMoney(monthlyBudgetAnalysis.totalActual)}
+                  </td>
+                  <td className="py-3 px-2 text-right tabular-nums text-[#C3A25D]">
+                    {monthlyBudgetAnalysis.monthStems > 0
+                      ? `${fmtMoney(stemCostAnalytics.realMonthCostPerStem, 3)} / tallo`
+                      : '—'}
+                  </td>
+                  <td className="py-3 pl-2 pr-4 text-right tabular-nums">100.0%</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {/* Historical Monthly General Average Table */}
+          <div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+              <div>
+                <h3 className="text-xs sm:text-sm font-extrabold text-[#000000]">
+                  Histórico Mensual y Costo Promedio General de Producción
+                </h3>
+                <p className="text-[11px] text-stone-500">
+                  Evolución mes a mes del costo por tallo y promedio ponderado general acumulado.
+                </p>
+              </div>
+              {stemCostAnalytics.activeMonthsCount > 0 && (
+                <span className="text-xs font-bold text-[#535B28] tabular-nums">
+                  Promedio mensual simple: {fmtMoney(stemCostAnalytics.simpleMonthlyAvgCostPerStem, 3)}/tallo
+                </span>
+              )}
+            </div>
+
+            {stemCostAnalytics.monthlyHistory.length === 0 ? (
+              <div className="p-4 rounded-xl bg-[#FAF8F5] border border-stone-200 text-xs text-stone-600 text-center">
+                Aún no hay registros históricos de producción o gastos. Conforme captures producción diaria, nómina, compras y despensa, aquí aparecerá la tabla mensual y el promedio general automático.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-stone-200 rounded-xl">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#FAF8F5] border-b border-stone-200 text-[11px] font-bold text-stone-500">
+                      <th className="py-2.5 pl-4 pr-2">Mes</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Paquetes</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Tallos (×{stemsPerPackage})</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Costo Producción</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Costo / Tallo</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Costo / Paq.</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Precio Prom. / Tallo</th>
+                      <th className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">Margen / Tallo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {stemCostAnalytics.monthlyHistory.map((m) => (
+                      <tr key={m.monthKey} className="hover:bg-[#FAF8F5]/70">
+                        <td className="py-2 pl-4 pr-2 font-bold text-[#000000] tabular-nums">
+                          {m.monthKey}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums text-stone-700">
+                          {m.packages.toLocaleString('es-MX')}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums text-stone-700">
+                          {m.stems.toLocaleString('es-MX')}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums font-semibold text-stone-800">
+                          {fmtMoney(m.productionCost)}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums font-black text-[#5C1125]">
+                          {m.stems > 0 ? fmtMoney(m.costPerStem, 3) : '—'}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums font-semibold text-stone-700">
+                          {m.packages > 0 ? fmtMoney(m.costPerPackage) : '—'}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums text-[#535B28] font-semibold">
+                          {m.avgSalePricePerStem > 0 ? fmtMoney(m.avgSalePricePerStem, 3) : '—'}
+                        </td>
+                        <td
+                          className={`py-2 pl-2 pr-4 text-right tabular-nums font-bold ${
+                            m.marginPerStem >= 0 ? 'text-[#535B28]' : 'text-rose-700'
+                          }`}
+                        >
+                          {m.avgSalePricePerStem > 0 && m.stems > 0
+                            ? `${m.marginPerStem >= 0 ? '+' : ''}${fmtMoney(m.marginPerStem, 3)}`
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-[#FAF8F5] border-t-2 border-stone-200 font-black text-xs">
+                      <td className="py-2.5 pl-4 pr-2 text-[#5C1125]">PROMEDIO GENERAL ACUMULADO</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">
+                        {stemCostAnalytics.totalHistPackages.toLocaleString('es-MX')}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">
+                        {stemCostAnalytics.totalHistStems.toLocaleString('es-MX')}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">
+                        {fmtMoney(stemCostAnalytics.totalHistProdCost)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums text-[#5C1125]">
+                        {stemCostAnalytics.totalHistStems > 0
+                          ? fmtMoney(stemCostAnalytics.generalAvgCostPerStem, 3)
+                          : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">
+                        {stemCostAnalytics.totalHistPackages > 0
+                          ? fmtMoney(stemCostAnalytics.generalAvgCostPerPackage)
+                          : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums text-stone-500">—</td>
+                      <td className="py-2.5 pl-2 pr-4 text-right tabular-nums text-stone-500">—</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -896,12 +1327,14 @@ export const CostControlView: React.FC = () => {
                   type="number"
                   min={0}
                   value={budgetDraft.weeklyPackagesTarget}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const pkgs = Math.max(0, parseInt(e.target.value || '0', 10) || 0);
                     setBudgetDraft((prev) => ({
                       ...prev,
-                      weeklyPackagesTarget: Math.max(0, parseInt(e.target.value || '0', 10) || 0),
-                    }))
-                  }
+                      weeklyPackagesTarget: pkgs,
+                      weeklyStemsTarget: pkgs * stemsPerPackage,
+                    }));
+                  }}
                   className="mt-1 w-full px-2.5 py-1 border border-stone-300 rounded-lg text-base font-black bg-white tabular-nums"
                 />
               ) : (
@@ -957,6 +1390,7 @@ export const CostControlView: React.FC = () => {
               <tbody className="divide-y divide-stone-100">
                 {monthlyBudgetAnalysis.rows.map((row, idx) => {
                   const isOver = row.totalActual > row.monthlyBudget && row.monthlyBudget > 0;
+                  const draftCat = budgetDraft.categories[idx];
                   return (
                     <tr key={row.key} className="hover:bg-[#FAF8F5]/70">
                       <td className="py-2.5 pl-4 pr-2 min-w-[200px]">
@@ -965,26 +1399,65 @@ export const CostControlView: React.FC = () => {
                       </td>
                       <td className="py-2.5 px-2 text-right font-bold tabular-nums whitespace-nowrap">
                         {isEditingBudget ? (
-                          <input
-                            type="number"
-                            min={0}
-                            step="100"
-                            value={budgetDraft.categories[idx]?.monthlyBudget ?? 0}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setBudgetDraft((prev) => {
-                                const nextCats = [...prev.categories];
-                                nextCats[idx] = {
-                                  ...nextCats[idx],
-                                  monthlyBudget: Number.isFinite(val) && val >= 0 ? val : 0,
-                                };
-                                return { ...prev, categories: nextCats };
-                              });
-                            }}
-                            className="w-28 text-right px-2 py-1 border border-stone-300 rounded-md font-bold bg-white tabular-nums"
-                          />
+                          row.isAnnual ? (
+                            <div className="inline-flex flex-col items-end gap-0.5">
+                              <div className="flex items-center gap-1">
+                                <span className="text-[10px] font-bold text-[#8a6d2b]">Anual $</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="1000"
+                                  value={draftCat?.annualBudget ?? Math.round((draftCat?.monthlyBudget || 0) * 12)}
+                                  onChange={(e) => {
+                                    const annVal = parseFloat(e.target.value);
+                                    const safeAnn = Number.isFinite(annVal) && annVal >= 0 ? annVal : 0;
+                                    setBudgetDraft((prev) => {
+                                      const nextCats = [...prev.categories];
+                                      nextCats[idx] = {
+                                        ...nextCats[idx],
+                                        isAnnual: true,
+                                        annualBudget: safeAnn,
+                                        monthlyBudget: Math.round((safeAnn / 12) * 100) / 100,
+                                      };
+                                      return { ...prev, categories: nextCats };
+                                    });
+                                  }}
+                                  className="w-24 text-right px-2 py-1 border border-[#C3A25D] rounded-md font-bold bg-white tabular-nums"
+                                />
+                              </div>
+                              <span className="text-[10px] text-stone-500 font-semibold">
+                                ÷ 12 = {fmtMoney(draftCat?.monthlyBudget ?? 0)}/mes
+                              </span>
+                            </div>
+                          ) : (
+                            <input
+                              type="number"
+                              min={0}
+                              step="100"
+                              value={draftCat?.monthlyBudget ?? 0}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value);
+                                setBudgetDraft((prev) => {
+                                  const nextCats = [...prev.categories];
+                                  nextCats[idx] = {
+                                    ...nextCats[idx],
+                                    monthlyBudget: Number.isFinite(val) && val >= 0 ? val : 0,
+                                  };
+                                  return { ...prev, categories: nextCats };
+                                });
+                              }}
+                              className="w-28 text-right px-2 py-1 border border-stone-300 rounded-md font-bold bg-white tabular-nums"
+                            />
+                          )
                         ) : (
-                          fmtMoney(row.monthlyBudget)
+                          <div>
+                            <span>{fmtMoney(row.monthlyBudget)}</span>
+                            {row.isAnnual && (
+                              <span className="block text-[10px] font-semibold text-[#8a6d2b]">
+                                Anual: {fmtMoney(row.annualBudget || row.monthlyBudget * 12)} ÷ 12
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
                       <td className="py-2.5 px-2 text-right text-stone-600 tabular-nums whitespace-nowrap">

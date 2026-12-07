@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Sprout, SprayCan, Droplets, SearchCheck } from 'lucide-react';
+import { Sprout, SprayCan, Droplets, SearchCheck, Flower2 } from 'lucide-react';
 import { BitacoraCategory } from '../../types/greenhouse';
 
 export interface BitacoraTabDefinition {
@@ -60,6 +60,15 @@ export const BITACORA_TABS: BitacoraTabDefinition[] = [
     description:
       'Croquis interactivo de Santa Cruz, Saúl y Tlapizaco para ubicar focos por unidad, módulo, sección, pasillo y variedad con porcentaje de incidencia y acción recomendada.',
     icon: SearchCheck,
+    ready: true,
+  },
+  {
+    id: 'control_produccion',
+    label: 'Control de Producción',
+    shortLabel: 'Producción',
+    description:
+      'Registro diario de corte en No. de Sacos por unidad (Santa Cruz, Saúl y Tlapizaco), módulo y variedad con acumulados semanales, mensuales y consulta histórica.',
+    icon: Flower2,
     ready: true,
   },
 ];

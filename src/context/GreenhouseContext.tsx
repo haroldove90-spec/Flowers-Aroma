@@ -45,6 +45,7 @@ import {
   PantryWeekMenu,
   PantryWeeklyPurchase,
   MonthlyBudgetConfig,
+  BitacoraProductionCut,
   AppModuleId,
   APP_MODULES_CONFIG,
   DEFAULT_PRODUCTION_MODULES,
@@ -91,7 +92,12 @@ import {
   DEFAULT_PANTRY_CATALOG,
   DEFAULT_PANTRY_WEEK_MENUS,
   DEFAULT_MONTHLY_BUDGET_CONFIG,
+  normalizeMonthlyBudgetConfig,
 } from '../data/pantryDefaultMenus';
+import {
+  computeBitacoraCutTotals,
+  getIsoWeekKey,
+} from '../data/bitacoraProductionLayout';
 import {
   DEFAULT_SUPABASE_KEY,
   DEFAULT_SUPABASE_URL,
@@ -144,6 +150,8 @@ import {
   mapPantryWeeklyPurchaseToDb,
   mapMonthlyBudgetConfigFromDb,
   mapMonthlyBudgetConfigToDb,
+  mapBitacoraProductionCutFromDb,
+  mapBitacoraProductionCutToDb,
   mapHarvestToDb,
   mapInventoryToDb,
   mapIrrigationToDb,
@@ -490,6 +498,19 @@ interface GreenhouseContextType {
   saveMonthlyBudgetConfig: (
     config: MonthlyBudgetConfig
   ) => Promise<{ ok: boolean; entry?: MonthlyBudgetConfig; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
+
+  // Bitácora: Control de Producción (Sacos por Unidad, Módulo y Variedad)
+  bitacoraProductionCuts: BitacoraProductionCut[];
+  saveBitacoraProductionCut: (
+    input: {
+      cutDate: string;
+      entries: Record<string, number>;
+      responsibleName?: string;
+      notes?: string;
+    },
+    existingId?: string
+  ) => Promise<{ ok: boolean; entry?: BitacoraProductionCut; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
+  deleteBitacoraProductionCut: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
 
   refreshFromSupabase: () => Promise<boolean>;
 
@@ -898,20 +919,34 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return [];
   });
 
-  // Presupuesto Mensual Operativo (6 rubros de 3_Gastos.csv + metas semanales)
+  // Presupuesto Mensual Operativo (6 rubros de 3_Gastos.csv + metas semanales; Herramienta anual ÷ 12)
   const [monthlyBudgetConfig, setMonthlyBudgetConfig] = useState<MonthlyBudgetConfig>(() => {
     const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}monthly_budget_config`);
     if (local) {
       try {
         const parsed = JSON.parse(local);
         if (parsed && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-          return parsed;
+          return normalizeMonthlyBudgetConfig(parsed);
         }
       } catch {
         return DEFAULT_MONTHLY_BUDGET_CONFIG;
       }
     }
     return DEFAULT_MONTHLY_BUDGET_CONFIG;
+  });
+
+  // Bitácora: Control de Producción en campo (Sacos por unidad, módulo y variedad)
+  const [bitacoraProductionCuts, setBitacoraProductionCuts] = useState<BitacoraProductionCut[]>(() => {
+    const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}bitacora_production_cuts`);
+    if (local) {
+      try {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return [];
+      }
+    }
+    return [];
   });
 
   // Inventario General Único (Consolidado Producción - Cargas de Camioneta - Remisiones Directas)
@@ -1127,6 +1162,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'pantry_week_menus',
       'pantry_weekly_purchases',
       'monthly_budget_configs',
+      'bitacora_production_cuts',
     ]);
     if (onlyAromaFlowers && !ACTIVE_AROMA_TABLES.has(table)) {
       return { ok: true };
@@ -1191,6 +1227,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'pantry_week_menus',
       'pantry_weekly_purchases',
       'monthly_budget_configs',
+      'bitacora_production_cuts',
     ]);
     if (onlyAromaFlowers && !ACTIVE_AROMA_TABLES.has(table)) {
       return { ok: true };
@@ -1382,9 +1419,17 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         snap.monthlyBudgetConfigs.find((b) => b.id === DEFAULT_MONTHLY_BUDGET_CONFIG.id) ||
         snap.monthlyBudgetConfigs[0];
       if (primaryBudget && Array.isArray(primaryBudget.categories) && primaryBudget.categories.length > 0) {
-        setMonthlyBudgetConfig(primaryBudget);
-        saveState('monthly_budget_config', primaryBudget);
+        const normalized = normalizeMonthlyBudgetConfig(primaryBudget);
+        setMonthlyBudgetConfig(normalized);
+        saveState('monthly_budget_config', normalized);
       }
+    }
+    if (
+      snap.bitacoraProductionCuts !== undefined &&
+      !pendingTables.has('bitacora_production_cuts')
+    ) {
+      setBitacoraProductionCuts(snap.bitacoraProductionCuts);
+      saveState('bitacora_production_cuts', snap.bitacoraProductionCuts);
     }
     if (snap.modules) {
       setModules(snap.modules);
@@ -4629,20 +4674,32 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     cloudError?: string;
   }> => {
     const now = new Date().toISOString();
-    const entry: MonthlyBudgetConfig = {
+    const entry: MonthlyBudgetConfig = normalizeMonthlyBudgetConfig({
       ...config,
       id: config.id || DEFAULT_MONTHLY_BUDGET_CONFIG.id,
       periodKey: config.periodKey || 'general',
       weeklyPackagesTarget: Math.max(0, Math.round(Number(config.weeklyPackagesTarget || 0))),
       weeklyStemsTarget: Math.max(0, Math.round(Number(config.weeklyStemsTarget || 0))),
-      categories: config.categories.map((c) => ({
-        ...c,
-        monthlyBudget: Math.max(0, Number(Number(c.monthlyBudget || 0).toFixed(2))),
-        manualExtraSpent: Math.max(0, Number(Number(c.manualExtraSpent || 0).toFixed(2))),
-      })),
+      categories: config.categories.map((c) => {
+        if (c.isAnnual) {
+          const ann = Math.max(0, Number(Number(c.annualBudget ?? c.monthlyBudget * 12).toFixed(2)));
+          return {
+            ...c,
+            isAnnual: true,
+            annualBudget: ann,
+            monthlyBudget: Math.round((ann / 12) * 100) / 100,
+            manualExtraSpent: Math.max(0, Number(Number(c.manualExtraSpent || 0).toFixed(2))),
+          };
+        }
+        return {
+          ...c,
+          monthlyBudget: Math.max(0, Number(Number(c.monthlyBudget || 0).toFixed(2))),
+          manualExtraSpent: Math.max(0, Number(Number(c.manualExtraSpent || 0).toFixed(2))),
+        };
+      }),
       createdAt: config.createdAt || now,
       updatedAt: now,
-    };
+    });
 
     setMonthlyBudgetConfig(entry);
     saveState('monthly_budget_config', entry);
@@ -4652,7 +4709,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       mapMonthlyBudgetConfigToDb(entry)
     );
     if (cloudRes.ok && cloudRes.savedRow) {
-      const synced = mapMonthlyBudgetConfigFromDb(cloudRes.savedRow);
+      const synced = normalizeMonthlyBudgetConfig(mapMonthlyBudgetConfigFromDb(cloudRes.savedRow));
       setMonthlyBudgetConfig(synced);
       saveState('monthly_budget_config', synced);
     }
@@ -4665,6 +4722,105 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       missingTable: !cloudRes.ok && isMissingTableErr(cloudRes.error),
       cloudError: cloudRes.error,
     };
+  };
+
+  // ==================== BITÁCORA: CONTROL DE PRODUCCIÓN (SACOS POR MÓDULO Y VARIEDAD) ====================
+
+  const saveBitacoraProductionCut = async (
+    input: {
+      cutDate: string;
+      entries: Record<string, number>;
+      responsibleName?: string;
+      notes?: string;
+    },
+    existingId?: string
+  ): Promise<{
+    ok: boolean;
+    entry?: BitacoraProductionCut;
+    cloudSynced?: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const cleanDate = (input.cutDate || '').slice(0, 10);
+    if (!cleanDate) {
+      return { ok: false, cloudError: 'Selecciona una fecha de corte válida.' };
+    }
+    const now = new Date().toISOString();
+    const sameDateExisting = !existingId
+      ? bitacoraProductionCuts.find((c) => c.cutDate === cleanDate)
+      : undefined;
+    const prevItem = existingId
+      ? bitacoraProductionCuts.find((c) => c.id === existingId)
+      : sameDateExisting;
+    const id = prevItem?.id || `bpc-${cleanDate}-${Date.now().toString(36)}`;
+    const { cleanEntries, totalSacks, unitTotals, varietyTotals } = computeBitacoraCutTotals(
+      input.entries || {}
+    );
+
+    const saved: BitacoraProductionCut = {
+      id,
+      cutDate: cleanDate,
+      weekKey: getIsoWeekKey(cleanDate),
+      monthKey: cleanDate.slice(0, 7),
+      entries: cleanEntries,
+      totalSacks,
+      unitTotals,
+      varietyTotals,
+      responsibleName: (input.responsibleName || currentUser?.fullName || '').trim(),
+      notes: (input.notes || '').trim(),
+      createdBy: prevItem?.createdBy || currentUser?.fullName || currentUser?.username || 'Bitácora',
+      createdAt: prevItem?.createdAt || now,
+      updatedAt: now,
+    };
+
+    setBitacoraProductionCuts((prev) => {
+      const exists = prev.some((c) => c.id === saved.id);
+      const updated = (exists ? prev.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...prev]).sort(
+        (a, b) => b.cutDate.localeCompare(a.cutDate)
+      );
+      saveState('bitacora_production_cuts', updated);
+      return updated;
+    });
+
+    const cloudRes = await pushUpsertToSupabase(
+      'bitacora_production_cuts',
+      mapBitacoraProductionCutToDb(saved)
+    );
+    if (cloudRes.ok && cloudRes.savedRow) {
+      const synced = mapBitacoraProductionCutFromDb(cloudRes.savedRow);
+      setBitacoraProductionCuts((prev) => {
+        const updated = prev
+          .map((c) => (c.id === saved.id ? synced : c))
+          .sort((a, b) => b.cutDate.localeCompare(a.cutDate));
+        saveState('bitacora_production_cuts', updated);
+        return updated;
+      });
+    }
+
+    addAuditLog(
+      'Bitácora Producción',
+      `Corte ${saved.cutDate} registrado (${saved.totalSacks} sacos)`
+    );
+    return {
+      ok: true,
+      entry: saved,
+      cloudSynced: cloudRes.ok,
+      missingTable: !cloudRes.ok && isMissingTableErr(cloudRes.error),
+      cloudError: cloudRes.error,
+    };
+  };
+
+  const deleteBitacoraProductionCut = async (
+    id: string
+  ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    setBitacoraProductionCuts((prev) => {
+      const updated = prev.filter((c) => c.id !== id);
+      saveState('bitacora_production_cuts', updated);
+      return updated;
+    });
+    const res = await pushDeleteToSupabase('bitacora_production_cuts', id);
+    addAuditLog('Bitácora Producción', `Corte eliminado (${id})`);
+    return { ok: true, cloudSynced: res.ok };
   };
 
   // Demo data wipe function (as requested in the prompt)
@@ -4718,6 +4874,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setIrrigationApplications([]);
     setMonitoringPins([]);
     setPantryWeeklyPurchases([]);
+    setBitacoraProductionCuts([]);
 
     if (includeCatalogs) {
       setPayrollEmployees([]);
@@ -4782,6 +4939,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'irrigation_applications',
       'monitoring_pins',
       'pantry_weekly_purchases',
+      'bitacora_production_cuts',
     ];
     operationalKeys.forEach((k) => saveState(k, []));
 
@@ -4813,6 +4971,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'irrigation_applications',
       'monitoring_pins',
       'pantry_weekly_purchases',
+      'bitacora_production_cuts',
       'aroma_flower_sheets',
       'audit_logs',
       'active_loans',
@@ -4990,6 +5149,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           pantryWeekMenus,
           pantryWeeklyPurchases,
           monthlyBudgetConfigs: [monthlyBudgetConfig],
+          bitacoraProductionCuts,
           modules,
           tasks,
           irrigation,
@@ -5022,7 +5182,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const generateSupabaseSql = (): string => {
     if (onlyAromaFlowers) {
       return `-- ================================================================
--- AROMA FLOWER - ESQUEMA COMPLETO ACTUALIZADO PARA SUPABASE (28 TABLAS ACTIVAS)
+-- AROMA FLOWER - ESQUEMA COMPLETO ACTUALIZADO PARA SUPABASE (29 TABLAS ACTIVAS)
 -- Roles Activos: Admin y Producción (con permisos granulares por módulo y Mi Perfil)
 -- Módulos: Producción e Inventario General Único, Ventas y Puntos de Venta,
 --          Cargas de Camioneta y Prorrateo de Gastos, Notas de Remisión (Tablet),
@@ -5762,6 +5922,26 @@ CREATE TABLE IF NOT EXISTS monthly_budget_configs (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 29. Bitácora: Control de Producción en Campo (Sacos por Unidad, Módulo y Variedad)
+CREATE TABLE IF NOT EXISTS bitacora_production_cuts (
+    id TEXT PRIMARY KEY,
+    cut_date TEXT NOT NULL,
+    week_key TEXT NOT NULL DEFAULT '',
+    month_key TEXT NOT NULL DEFAULT '',
+    entries JSONB NOT NULL DEFAULT '{}'::jsonb,
+    total_sacks NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    unit_totals JSONB NOT NULL DEFAULT '{}'::jsonb,
+    variety_totals JSONB NOT NULL DEFAULT '{}'::jsonb,
+    responsible_name TEXT DEFAULT '',
+    notes TEXT DEFAULT '',
+    created_by TEXT DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_bitacora_prod_cuts_date ON bitacora_production_cuts (cut_date DESC);
+CREATE INDEX IF NOT EXISTS idx_bitacora_prod_cuts_month ON bitacora_production_cuts (month_key DESC);
+
 -- Normalización segura de ortografía "Tlapizaco" en registros históricos
 UPDATE bitacora_entries
 SET module_name = REPLACE(REPLACE(module_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco', 'Tlapizaco')
@@ -5781,7 +5961,7 @@ SET unit_name = REPLACE(REPLACE(unit_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco'
     greenhouse_name = REPLACE(REPLACE(greenhouse_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco', 'Tlapizaco')
 WHERE unit_name ILIKE '%lapisaco%' OR module_name ILIKE '%lapisaco%' OR greenhouse_name ILIKE '%lapisaco%';
 
--- Habilitar RLS y políticas de acceso para las 28 tablas activas de Aroma Flower
+-- Habilitar RLS y políticas de acceso para las 29 tablas activas de Aroma Flower
 DO $$
 DECLARE
   t TEXT;
@@ -5813,7 +5993,8 @@ DECLARE
     'pantry_catalog',
     'pantry_week_menus',
     'pantry_weekly_purchases',
-    'monthly_budget_configs'
+    'monthly_budget_configs',
+    'bitacora_production_cuts'
   ];
 BEGIN
   FOREACH t IN ARRAY tbls LOOP
@@ -6163,6 +6344,7 @@ DELETE FROM foliar_parchoneos;
 DELETE FROM irrigation_applications;
 DELETE FROM monitoring_pins;
 DELETE FROM pantry_weekly_purchases;
+DELETE FROM bitacora_production_cuts;
 DELETE FROM payroll_employees;
 DELETE FROM suppliers;
 DELETE FROM sales_points;
@@ -6221,6 +6403,7 @@ COMMIT;
       pantryWeekMenus,
       pantryWeeklyPurchases,
       monthlyBudgetConfig,
+      bitacoraProductionCuts,
     };
     return JSON.stringify(backup, null, 2);
   };
@@ -6269,7 +6452,8 @@ COMMIT;
       if (data.pantryCatalog) setPantryCatalog(data.pantryCatalog);
       if (data.pantryWeekMenus) setPantryWeekMenus(data.pantryWeekMenus);
       if (data.pantryWeeklyPurchases) setPantryWeeklyPurchases(data.pantryWeeklyPurchases);
-      if (data.monthlyBudgetConfig) setMonthlyBudgetConfig(data.monthlyBudgetConfig);
+      if (data.monthlyBudgetConfig) setMonthlyBudgetConfig(normalizeMonthlyBudgetConfig(data.monthlyBudgetConfig));
+      if (data.bitacoraProductionCuts) setBitacoraProductionCuts(data.bitacoraProductionCuts);
 
       setDemoDataCleared(false);
       addAuditLog('Restauración de Respaldo', 'Base de datos restaurada desde archivo JSON');
@@ -6410,6 +6594,9 @@ COMMIT;
         restoreDefaultPantryData,
         monthlyBudgetConfig,
         saveMonthlyBudgetConfig,
+        bitacoraProductionCuts,
+        saveBitacoraProductionCut,
+        deleteBitacoraProductionCut,
         refreshFromSupabase,
         addModule,
         updateModule,

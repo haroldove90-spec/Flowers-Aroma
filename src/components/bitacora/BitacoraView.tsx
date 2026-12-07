@@ -7,6 +7,7 @@ import { BitacoraTabPlaceholder } from './BitacoraTabPlaceholder';
 import { FoliarApplicationsView } from '../foliar/FoliarApplicationsView';
 import { RiegoApplicationsView } from './RiegoApplicationsView';
 import { MonitoringCroquisView } from './MonitoringCroquisView';
+import { ProductionControlView } from './ProductionControlView';
 
 export const BitacoraView: React.FC = () => {
   const [activeTabId, setActiveTabId] = useState<BitacoraCategory>('labores_culturales');
@@ -24,6 +25,8 @@ export const BitacoraView: React.FC = () => {
         return <RiegoApplicationsView />;
       case 'monitoreo':
         return <MonitoringCroquisView />;
+      case 'control_produccion':
+        return <ProductionControlView />;
       default:
         return (
           <BitacoraTabPlaceholder
@@ -48,7 +51,7 @@ export const BitacoraView: React.FC = () => {
                 Bitácora de Operaciones Agrícolas
               </h1>
               <p className="text-sm text-stone-600 mt-0.5">
-                Registro diario por módulo de labores culturales, aplicaciones, riego y monitoreo.
+                Registro diario por módulo de labores culturales, aplicaciones, riego, monitoreo y control de producción en sacos.
               </p>
             </div>
           </div>

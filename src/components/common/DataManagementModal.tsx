@@ -58,6 +58,7 @@ export const DataManagementModal: React.FC<ModalProps> = ({ isOpen, onClose }) =
     supplyItems,
     aromaProducts,
     pantryWeeklyPurchases,
+    bitacoraProductionCuts,
   } = useGreenhouse();
 
   const [activeTab, setActiveTab] = useState<'demo' | 'supabase' | 'backup'>('demo');
@@ -89,7 +90,8 @@ export const DataManagementModal: React.FC<ModalProps> = ({ isOpen, onClose }) =
     foliarParchoneos.length +
     irrigationApplications.length +
     monitoringPins.length +
-    pantryWeeklyPurchases.length;
+    pantryWeeklyPurchases.length +
+    bitacoraProductionCuts.length;
 
   const catalogRecordsCount =
     payrollEmployees.length +
@@ -521,10 +523,10 @@ export const DataManagementModal: React.FC<ModalProps> = ({ isOpen, onClose }) =
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="font-semibold text-xs text-stone-700 block">
-                      1. Script SQL Actualizado (28 Tablas Activas de Aroma Flower):
+                      1. Script SQL Actualizado (29 Tablas Activas de Aroma Flower):
                     </span>
                     <span className="text-[11px] text-stone-500">
-                      Incluye las 28 tablas activas: usuarios, productos, producción/inventario, ventas, cargas/gastos, remisiones, cobranza, nómina, préstamos, incidencias, proveedores, insumos, bitácora, foliares, riego, monitoreo en croquis, lista de precios, despensa/comedor y presupuesto mensual.
+                      Incluye las 29 tablas activas: usuarios, productos, producción/inventario, ventas, cargas/gastos, remisiones, cobranza, nómina, préstamos, incidencias, proveedores, insumos, bitácora (labores, foliares, riego, monitoreo y control de producción en sacos), lista de precios, despensa/comedor y presupuesto mensual.
                     </span>
                   </div>
                   <button

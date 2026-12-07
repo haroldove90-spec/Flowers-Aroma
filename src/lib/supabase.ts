@@ -46,6 +46,7 @@ import {
   PantryWeekMenu,
   PantryWeeklyPurchase,
   MonthlyBudgetConfig,
+  BitacoraProductionCut,
   PantryCategory,
   PantryRoundingMode,
 } from '../types/greenhouse';
@@ -143,6 +144,7 @@ export async function testSupabaseConnection(
       client.from('pantry_week_menus').select('id').limit(1),
       client.from('pantry_weekly_purchases').select('id').limit(1),
       client.from('monthly_budget_configs').select('id').limit(1),
+      client.from('bitacora_production_cuts').select('id').limit(1),
     ]);
     const error = checks.find((c) => c.error)?.error;
     if (!error) {
@@ -1833,6 +1835,38 @@ export const mapMonthlyBudgetConfigFromDb = (r: any): MonthlyBudgetConfig => ({
   updatedAt: r.updated_at || undefined,
 });
 
+export const mapBitacoraProductionCutToDb = (c: BitacoraProductionCut) => ({
+  id: c.id,
+  cut_date: c.cutDate,
+  week_key: c.weekKey || '',
+  month_key: c.monthKey || (c.cutDate || '').slice(0, 7),
+  entries: c.entries && typeof c.entries === 'object' ? c.entries : {},
+  total_sacks: Number(c.totalSacks || 0),
+  unit_totals: c.unitTotals && typeof c.unitTotals === 'object' ? c.unitTotals : {},
+  variety_totals: c.varietyTotals && typeof c.varietyTotals === 'object' ? c.varietyTotals : {},
+  responsible_name: c.responsibleName || '',
+  notes: c.notes || '',
+  created_by: c.createdBy || '',
+  created_at: c.createdAt || '',
+  updated_at: new Date().toISOString(),
+});
+
+export const mapBitacoraProductionCutFromDb = (r: any): BitacoraProductionCut => ({
+  id: String(r.id),
+  cutDate: r.cut_date || '',
+  weekKey: r.week_key || '',
+  monthKey: r.month_key || (r.cut_date || '').slice(0, 7),
+  entries: r.entries && typeof r.entries === 'object' ? r.entries : {},
+  totalSacks: Number(r.total_sacks || 0),
+  unitTotals: r.unit_totals && typeof r.unit_totals === 'object' ? r.unit_totals : {},
+  varietyTotals: r.variety_totals && typeof r.variety_totals === 'object' ? r.variety_totals : {},
+  responsibleName: r.responsible_name || undefined,
+  notes: r.notes || undefined,
+  createdBy: r.created_by || undefined,
+  createdAt: r.created_at || '',
+  updatedAt: r.updated_at || undefined,
+});
+
 // ---------- Sync Helpers ----------
 
 export async function upsertRowsToSupabase(
@@ -2077,6 +2111,7 @@ export interface RemoteSnapshot {
   pantryWeekMenus?: PantryWeekMenu[];
   pantryWeeklyPurchases?: PantryWeeklyPurchase[];
   monthlyBudgetConfigs?: MonthlyBudgetConfig[];
+  bitacoraProductionCuts?: BitacoraProductionCut[];
   modules?: GreenhouseModule[];
   tasks?: CulturalTask[];
   irrigation?: IrrigationLog[];
@@ -2127,6 +2162,7 @@ export async function fetchAllFromSupabase(
     pantryMenusRes,
     pantryPurchasesRes,
     budgetRes,
+    bitProdRes,
   ] = await Promise.all([
     client.from('app_users').select('*'),
     client.from('app_products').select('*').order('sort_order', { ascending: true }),
@@ -2188,6 +2224,10 @@ export async function fetchAllFromSupabase(
     client
       .from('monthly_budget_configs')
       .select('*'),
+    client
+      .from('bitacora_production_cuts')
+      .select('*')
+      .order('cut_date', { ascending: false }),
   ]);
 
   const isMissingTable = (err: any) =>
@@ -2225,6 +2265,7 @@ export async function fetchAllFromSupabase(
     pantryMenusRes,
     pantryPurchasesRes,
     budgetRes,
+    bitProdRes,
   ];
 
   const mappedBase = {
@@ -2282,6 +2323,10 @@ export async function fetchAllFromSupabase(
     monthlyBudgetConfigs:
       !budgetRes.error && budgetRes.data
         ? budgetRes.data.map(mapMonthlyBudgetConfigFromDb)
+        : undefined,
+    bitacoraProductionCuts:
+      !bitProdRes.error && bitProdRes.data
+        ? bitProdRes.data.map(mapBitacoraProductionCutFromDb)
         : undefined,
   };
 
@@ -2391,6 +2436,7 @@ export interface LocalStateSnapshot {
   pantryWeekMenus: PantryWeekMenu[];
   pantryWeeklyPurchases: PantryWeeklyPurchase[];
   monthlyBudgetConfigs: MonthlyBudgetConfig[];
+  bitacoraProductionCuts: BitacoraProductionCut[];
   modules: GreenhouseModule[];
   tasks: CulturalTask[];
   irrigation: IrrigationLog[];
@@ -2442,6 +2488,7 @@ export async function pushAllLocalToSupabase(
     { table: 'pantry_week_menus', rows: state.pantryWeekMenus.map(mapPantryWeekMenuToDb) },
     { table: 'pantry_weekly_purchases', rows: state.pantryWeeklyPurchases.map(mapPantryWeeklyPurchaseToDb) },
     { table: 'monthly_budget_configs', rows: state.monthlyBudgetConfigs.map(mapMonthlyBudgetConfigToDb) },
+    { table: 'bitacora_production_cuts', rows: state.bitacoraProductionCuts.map(mapBitacoraProductionCutToDb) },
   ];
 
   const batches = onlyAromaFlowers

@@ -1055,6 +1055,7 @@ export type BitacoraCategory =
   | 'aplicaciones_foliares'
   | 'riego'
   | 'monitoreo'
+  | 'control_produccion'
   | (string & {});
 
 export const BITACORA_MODULES = [
@@ -1453,6 +1454,8 @@ export interface MonthlyBudgetCategoryItem {
   label: string;
   description: string;
   monthlyBudget: number;
+  isAnnual?: boolean; // Si es presupuesto anual (ej. Herramienta $80,000/año ÷ 12 = $6,666.67/mes)
+  annualBudget?: number; // Monto anual antes de prorratear entre 12 meses
   manualExtraSpent?: number; // Gasto adicional capturado manualmente en el mes (ej. luz, internet, herramienta no capturada en proveedores)
 }
 
@@ -1464,6 +1467,37 @@ export interface MonthlyBudgetConfig {
   weeklyStemsTarget: number; // 31344
   categories: MonthlyBudgetCategoryItem[];
   notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+// ==================== BITÁCORA: CONTROL DE PRODUCCIÓN (PRODUCTIVIDAD EN SACOS POR MÓDULO Y VARIEDAD) ====================
+
+export type BitacoraProductionUnitId = 'santa_cruz' | 'saul' | 'tlapizaco';
+
+export interface BitacoraProductionSlot {
+  key: string; // Clave estable ej. 'sc-m1-freedom'
+  unitId: BitacoraProductionUnitId;
+  unitName: string; // 'Santa Cruz' | 'Saúl' | 'Tlapizaco'
+  moduleNumber: number; // 1 | 2 | 3
+  moduleLabel: string; // 'Módulo 1' | 'Módulo 2' | 'Módulo 3'
+  sectionLabel: string; // 'Sec. A y B' | 'Sec. A' | 'Sec. B'
+  variety: string; // Nombre canónico de variedad ej. 'Freedom', 'Hermosa'
+  displayLabel: string; // Etiqueta visible en tabla ej. 'Hermosa (Sec. A)'
+}
+
+export interface BitacoraProductionCut {
+  id: string;
+  cutDate: string; // YYYY-MM-DD
+  weekKey: string; // ej. '2026-W49'
+  monthKey: string; // ej. '2026-12'
+  entries: Record<string, number>; // slot.key -> No. de sacos cortados
+  totalSacks: number;
+  unitTotals: Record<string, number>; // unitId -> total sacos
+  varietyTotals: Record<string, number>; // variety -> total sacos
+  responsibleName?: string;
+  notes?: string;
+  createdBy?: string;
   createdAt: string;
   updatedAt?: string;
 }

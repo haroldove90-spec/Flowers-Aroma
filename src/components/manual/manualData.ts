@@ -49,7 +49,7 @@ export const MANUAL_META = {
   modulesCount: 16,
   rolesCount: 4,
   varietiesCount: 23,
-  cloudTablesCount: 28,
+  cloudTablesCount: 29,
 };
 
 export const MANUAL_CHAPTERS: ManualChapter[] = [
@@ -170,13 +170,13 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
             ['POS (Punto de Venta)', 'Operación', 'Venta ágil a pantalla completa con fotos, calculadora permanente, billetes rápidos, corte de caja y ticket térmico 80 mm.'],
             ['Ventas, Remisiones y Cobranza', 'Operación', 'Puntos de venta, directorio de clientes, cargas de camioneta con gastos de viaje, remisiones y registro de abonos.'],
             ['Producción e Inventario', 'Operación', 'Captura diaria de corte/empaque por variedad y calibre (LAR, MED, CHI) y consulta de inventario disponible.'],
-            ['Bitácora', 'Operación', 'Labores culturales diarias, control de riego/fertirrigación y croquis interactivo de monitoreo de plagas y enfermedades.'],
+            ['Bitácora', 'Operación', 'Labores culturales diarias, aplicaciones foliares, riego/fertirrigación, croquis interactivo de monitoreo y Control de Producción en sacos por módulo y variedad.'],
             ['Aplicaciones Foliares', 'Operación', 'Registro de aplicaciones generales por unidad (1000L / 400L) y parchoneos localizados con cálculo automático de dosis y costo.'],
             ['Panel Admin y Usuarios', 'Administración', 'Indicadores generales, creación y edición de usuarios, contraseñas y asignación granular de módulos permitidos.'],
             ['Insumos y Aplicaciones', 'Administración', 'Almacén separado por área (Invernadero, Empaque, Comida, Otros), ficha técnica "¿Para qué sirve?", compras y descuento automático.'],
             ['Despensa y Comedor', 'Administración', 'Planeador semanal automático por número de trabajadores basado en el menú rotativo de 4 semanas, descuento de existencia en cocina, exportación WhatsApp/Excel/PDF y sincronización automática con compras y costos.'],
             ['Lista de Precios (Insumos)', 'Administración', 'Importación/exportación Excel y CSV de cotizaciones de proveedores, comparador de mejor precio y control de ingredientes activos.'],
-            ['Control de Costos y Utilidad', 'Administración', 'Consolidado financiero de ingresos, egresos por categoría, presupuesto mensual editable vs. gasto real, metas semanales de paquetes/tallos y utilidad neta.'],
+            ['Control de Costos y Utilidad', 'Administración', 'Consolidado financiero de ingresos, egresos por categoría, Costo de Producción por Tallo (base 24 tallos/paquete y promedio general histórico), presupuesto mensual editable (con Herramienta anual ÷ 12) y utilidad neta.'],
             ['Nómina y Pagos', 'Administración', 'Cálculo semanal automático (base 6 días, bono asistencia/puntualidad, fumigadas, cargadas, horas extra, destajos y préstamos).'],
             ['Préstamos, Desc. y Comis.', 'Administración', 'Control de préstamos a empleados, abonos, descuentos por falta, comisiones y bonos sincronizados con la nómina.'],
             ['Proveedores y Ctas. x Pagar', 'Administración', 'Directorio de proveedores, registro de compras a crédito, abonos parciales y seguimiento de saldos pendientes.'],

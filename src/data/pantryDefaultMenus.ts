@@ -759,6 +759,7 @@ export const DEFAULT_PANTRY_WEEK_MENUS: PantryWeekMenu[] = [
 ];
 
 // Presupuesto mensual de referencia tomado directamente de "3. Gastos.csv"
+// Confirmado por el cliente: 24 tallos/paquete y Herramienta ($80,000) es presupuesto ANUAL (÷ 12 = $6,666.67/mes)
 export const DEFAULT_MONTHLY_BUDGET_CONFIG: MonthlyBudgetConfig = {
   id: 'presupuesto-mensual-aroma',
   periodKey: 'general',
@@ -803,15 +804,58 @@ export const DEFAULT_MONTHLY_BUDGET_CONFIG: MonthlyBudgetConfig = {
     },
     {
       key: 'herramienta',
-      label: 'Herramienta y Mantenimiento',
-      description: 'Compra de herramienta mayor/menor, refacciones y mantenimiento de infraestructura',
-      monthlyBudget: 80000,
+      label: 'Herramienta y Mantenimiento (Anual ÷ 12)',
+      description: 'Presupuesto anual de herramienta, refacciones y mantenimiento ($80,000/año prorrateado a 12 meses)',
+      monthlyBudget: 6666.67,
+      isAnnual: true,
+      annualBudget: 80000,
       manualExtraSpent: 0,
     },
   ],
-  notes: 'Presupuesto base importado de 3. Gastos.csv ($229,521.00/mes). Editable en cualquier momento.',
+  notes:
+    'Presupuesto operativo base de 3. Gastos.csv: $149,521.00/mes en rubros mensuales + $80,000.00/año de Herramienta ($6,666.67/mes) = $156,187.67/mes. Base 24 tallos/paquete.',
   createdAt: SEED_DATE,
 };
+
+/**
+ * Normaliza configuraciones previas de presupuesto mensual para asegurar que Herramienta
+ * se prorratee como presupuesto anual (÷ 12 meses) cuando viene del formato anterior.
+ */
+export function normalizeMonthlyBudgetConfig(cfg: MonthlyBudgetConfig): MonthlyBudgetConfig {
+  if (!cfg || !Array.isArray(cfg.categories) || cfg.categories.length === 0) {
+    return DEFAULT_MONTHLY_BUDGET_CONFIG;
+  }
+  return {
+    ...cfg,
+    categories: cfg.categories.map((cat) => {
+      if (cat.key === 'herramienta') {
+        if (cat.isAnnual) {
+          const annual = Number(cat.annualBudget ?? cat.monthlyBudget * 12);
+          const monthly = Math.round((annual / 12) * 100) / 100;
+          return {
+            ...cat,
+            isAnnual: true,
+            annualBudget: Math.round(annual * 100) / 100,
+            monthlyBudget: monthly,
+          };
+        }
+        // Migrate legacy flat $80,000 monthly value to annual $80,000 ÷ 12 = $6,666.67/mes
+        if (Math.abs(Number(cat.monthlyBudget || 0) - 80000) < 0.01) {
+          return {
+            ...cat,
+            label: 'Herramienta y Mantenimiento (Anual ÷ 12)',
+            description:
+              'Presupuesto anual de herramienta, refacciones y mantenimiento ($80,000/año prorrateado a 12 meses)',
+            isAnnual: true,
+            annualBudget: 80000,
+            monthlyBudget: 6666.67,
+          };
+        }
+      }
+      return cat;
+    }),
+  };
+}
 
 // Redondeo práctico para lista de mercado
 export function roundPantryQty(value: number, mode: PantryRoundingMode, unit: string): number {
