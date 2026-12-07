@@ -41,6 +41,10 @@ import {
   IrrigationApplication,
   MonitoringPin,
   SupplyPriceListItem,
+  PantryProductItem,
+  PantryWeekMenu,
+  PantryWeeklyPurchase,
+  MonthlyBudgetConfig,
   AppModuleId,
   APP_MODULES_CONFIG,
   DEFAULT_PRODUCTION_MODULES,
@@ -83,6 +87,11 @@ import {
   INITIAL_SUPPLY_PURCHASES,
   INITIAL_GREENHOUSE_APPLICATIONS,
 } from '../data/mockData';
+import {
+  DEFAULT_PANTRY_CATALOG,
+  DEFAULT_PANTRY_WEEK_MENUS,
+  DEFAULT_MONTHLY_BUDGET_CONFIG,
+} from '../data/pantryDefaultMenus';
 import {
   DEFAULT_SUPABASE_KEY,
   DEFAULT_SUPABASE_URL,
@@ -127,6 +136,14 @@ import {
   mapMonitoringPinToDb,
   mapSupplyPriceListFromDb,
   mapSupplyPriceListToDb,
+  mapPantryProductFromDb,
+  mapPantryProductToDb,
+  mapPantryWeekMenuFromDb,
+  mapPantryWeekMenuToDb,
+  mapPantryWeeklyPurchaseFromDb,
+  mapPantryWeeklyPurchaseToDb,
+  mapMonthlyBudgetConfigFromDb,
+  mapMonthlyBudgetConfigToDb,
   mapHarvestToDb,
   mapInventoryToDb,
   mapIrrigationToDb,
@@ -448,6 +465,31 @@ interface GreenhouseContextType {
   }>;
   deleteSupplyPriceListItem: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
   clearSupplyPriceList: () => Promise<{ ok: boolean; cloudSynced?: boolean; cloudError?: string }>;
+
+  // Despensa y Comedor (Catálogo, Menú Rotativo 4 Semanas y Compras Semanales)
+  pantryCatalog: PantryProductItem[];
+  savePantryProduct: (
+    input: Omit<PantryProductItem, 'id' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => Promise<{ ok: boolean; entry?: PantryProductItem; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
+  deletePantryProduct: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
+  pantryWeekMenus: PantryWeekMenu[];
+  savePantryWeekMenu: (
+    menu: PantryWeekMenu
+  ) => Promise<{ ok: boolean; entry?: PantryWeekMenu; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
+  pantryWeeklyPurchases: PantryWeeklyPurchase[];
+  savePantryWeeklyPurchase: (
+    input: Omit<PantryWeeklyPurchase, 'id' | 'createdAt' | 'updatedAt'>,
+    options?: { existingId?: string; syncToSupplyPurchases?: boolean; updateCatalogPrices?: boolean }
+  ) => Promise<{ ok: boolean; entry?: PantryWeeklyPurchase; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
+  deletePantryWeeklyPurchase: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
+  restoreDefaultPantryData: () => Promise<{ ok: boolean; cloudSynced: boolean; missingTable?: boolean; cloudError?: string }>;
+
+  // Presupuesto Mensual vs. Gasto Real (3_Gastos)
+  monthlyBudgetConfig: MonthlyBudgetConfig;
+  saveMonthlyBudgetConfig: (
+    config: MonthlyBudgetConfig
+  ) => Promise<{ ok: boolean; entry?: MonthlyBudgetConfig; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
 
   refreshFromSupabase: () => Promise<boolean>;
 
@@ -814,6 +856,64 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return [];
   });
 
+  // Despensa y Comedor: Catálogo base (inicializado con los productos limpios del cliente si nunca se guardó antes)
+  const [pantryCatalog, setPantryCatalog] = useState<PantryProductItem[]>(() => {
+    const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}pantry_catalog`);
+    if (local !== null) {
+      try {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return DEFAULT_PANTRY_CATALOG;
+      }
+    }
+    return DEFAULT_PANTRY_CATALOG;
+  });
+
+  // Despensa y Comedor: Menú rotativo de 4 semanas
+  const [pantryWeekMenus, setPantryWeekMenus] = useState<PantryWeekMenu[]>(() => {
+    const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}pantry_week_menus`);
+    if (local !== null) {
+      try {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch {
+        return DEFAULT_PANTRY_WEEK_MENUS;
+      }
+    }
+    return DEFAULT_PANTRY_WEEK_MENUS;
+  });
+
+  // Despensa y Comedor: Historial de compras semanales
+  const [pantryWeeklyPurchases, setPantryWeeklyPurchases] = useState<PantryWeeklyPurchase[]>(() => {
+    const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}pantry_weekly_purchases`);
+    if (local) {
+      try {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+
+  // Presupuesto Mensual Operativo (6 rubros de 3_Gastos.csv + metas semanales)
+  const [monthlyBudgetConfig, setMonthlyBudgetConfig] = useState<MonthlyBudgetConfig>(() => {
+    const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}monthly_budget_config`);
+    if (local) {
+      try {
+        const parsed = JSON.parse(local);
+        if (parsed && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
+          return parsed;
+        }
+      } catch {
+        return DEFAULT_MONTHLY_BUDGET_CONFIG;
+      }
+    }
+    return DEFAULT_MONTHLY_BUDGET_CONFIG;
+  });
+
   // Inventario General Único (Consolidado Producción - Cargas de Camioneta - Remisiones Directas)
   const generalInventory = useMemo<GeneralInventoryRow[]>(() => {
     const map = new Map<string, GeneralInventoryRow>();
@@ -1023,6 +1123,10 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'irrigation_applications',
       'monitoring_pins',
       'supply_price_list',
+      'pantry_catalog',
+      'pantry_week_menus',
+      'pantry_weekly_purchases',
+      'monthly_budget_configs',
     ]);
     if (onlyAromaFlowers && !ACTIVE_AROMA_TABLES.has(table)) {
       return { ok: true };
@@ -1083,6 +1187,10 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'irrigation_applications',
       'monitoring_pins',
       'supply_price_list',
+      'pantry_catalog',
+      'pantry_week_menus',
+      'pantry_weekly_purchases',
+      'monthly_budget_configs',
     ]);
     if (onlyAromaFlowers && !ACTIVE_AROMA_TABLES.has(table)) {
       return { ok: true };
@@ -1241,6 +1349,42 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     ) {
       setSupplyPriceList(snap.supplyPriceList);
       saveState('supply_price_list', snap.supplyPriceList);
+    }
+    if (
+      snap.pantryCatalog !== undefined &&
+      snap.pantryCatalog.length > 0 &&
+      !pendingTables.has('pantry_catalog')
+    ) {
+      setPantryCatalog(snap.pantryCatalog);
+      saveState('pantry_catalog', snap.pantryCatalog);
+    }
+    if (
+      snap.pantryWeekMenus !== undefined &&
+      snap.pantryWeekMenus.length > 0 &&
+      !pendingTables.has('pantry_week_menus')
+    ) {
+      setPantryWeekMenus(snap.pantryWeekMenus);
+      saveState('pantry_week_menus', snap.pantryWeekMenus);
+    }
+    if (
+      snap.pantryWeeklyPurchases !== undefined &&
+      !pendingTables.has('pantry_weekly_purchases')
+    ) {
+      setPantryWeeklyPurchases(snap.pantryWeeklyPurchases);
+      saveState('pantry_weekly_purchases', snap.pantryWeeklyPurchases);
+    }
+    if (
+      snap.monthlyBudgetConfigs !== undefined &&
+      snap.monthlyBudgetConfigs.length > 0 &&
+      !pendingTables.has('monthly_budget_configs')
+    ) {
+      const primaryBudget =
+        snap.monthlyBudgetConfigs.find((b) => b.id === DEFAULT_MONTHLY_BUDGET_CONFIG.id) ||
+        snap.monthlyBudgetConfigs[0];
+      if (primaryBudget && Array.isArray(primaryBudget.categories) && primaryBudget.categories.length > 0) {
+        setMonthlyBudgetConfig(primaryBudget);
+        saveState('monthly_budget_config', primaryBudget);
+      }
     }
     if (snap.modules) {
       setModules(snap.modules);
@@ -4149,6 +4293,380 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return { ok: true, cloudSynced: false };
   };
 
+  // ==================== DESPENSA Y COMEDOR + PRESUPUESTO MENSUAL ====================
+
+  const isMissingTableErr = (err?: string) =>
+    Boolean(
+      err &&
+        (err.includes('PGRST205') ||
+          err.includes('42P01') ||
+          err.toLowerCase().includes('could not find the table'))
+    );
+
+  const savePantryProduct = async (
+    input: Omit<PantryProductItem, 'id' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ): Promise<{
+    ok: boolean;
+    entry?: PantryProductItem;
+    cloudSynced?: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const now = new Date().toISOString();
+    const existing = existingId ? pantryCatalog.find((p) => p.id === existingId) : undefined;
+    const cleanName = (input.name || '').trim();
+    if (!cleanName) {
+      return { ok: false, cloudSynced: false, cloudError: 'El nombre del producto es obligatorio.' };
+    }
+    const entry: PantryProductItem = {
+      id: existing?.id || `pan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      category: input.category || 'tienda',
+      unit: (input.unit || 'kg').trim(),
+      unitPrice: Math.max(0, Number(Number(input.unitPrice || 0).toFixed(2))),
+      roundingMode: input.roundingMode || 'quarter',
+      defaultWeeklyQty: Number(input.defaultWeeklyQty || 0),
+      notes: (input.notes || '').trim(),
+      active: input.active !== false,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+
+    setPantryCatalog((prev) => {
+      const exists = prev.some((p) => p.id === entry.id);
+      const updated = exists
+        ? prev.map((p) => (p.id === entry.id ? entry : p))
+        : [...prev, entry];
+      saveState('pantry_catalog', updated);
+      return updated;
+    });
+
+    const cloudRes = await pushUpsertToSupabase('pantry_catalog', mapPantryProductToDb(entry));
+    if (cloudRes.ok && cloudRes.savedRow) {
+      const synced = mapPantryProductFromDb(cloudRes.savedRow);
+      setPantryCatalog((prev) => {
+        const updated = prev.map((p) => (p.id === entry.id ? synced : p));
+        saveState('pantry_catalog', updated);
+        return updated;
+      });
+    }
+    addAuditLog('Despensa y Comedor', `Producto ${existing ? 'actualizado' : 'agregado'}: ${entry.name}`);
+    return {
+      ok: true,
+      entry,
+      cloudSynced: cloudRes.ok,
+      missingTable: !cloudRes.ok && isMissingTableErr(cloudRes.error),
+      cloudError: cloudRes.error,
+    };
+  };
+
+  const deletePantryProduct = async (
+    id: string
+  ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    setPantryCatalog((prev) => {
+      const updated = prev.filter((p) => p.id !== id);
+      saveState('pantry_catalog', updated);
+      return updated;
+    });
+    const res = await pushDeleteToSupabase('pantry_catalog', id);
+    addAuditLog('Despensa y Comedor', `Producto de despensa eliminado (${id})`);
+    return { ok: true, cloudSynced: res.ok };
+  };
+
+  const savePantryWeekMenu = async (
+    menu: PantryWeekMenu
+  ): Promise<{
+    ok: boolean;
+    entry?: PantryWeekMenu;
+    cloudSynced?: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const now = new Date().toISOString();
+    const entry: PantryWeekMenu = {
+      ...menu,
+      baseMealsWorkers: Math.max(1, Math.round(Number(menu.baseMealsWorkers || 14))),
+      baseSnackWorkers: Math.max(1, Math.round(Number(menu.baseSnackWorkers || 13))),
+      updatedAt: now,
+    };
+
+    setPantryWeekMenus((prev) => {
+      const exists = prev.some((m) => m.id === entry.id);
+      const updated = exists
+        ? prev.map((m) => (m.id === entry.id ? entry : m))
+        : [...prev, entry].sort((a, b) => a.weekNumber - b.weekNumber);
+      saveState('pantry_week_menus', updated);
+      return updated;
+    });
+
+    const cloudRes = await pushUpsertToSupabase('pantry_week_menus', mapPantryWeekMenuToDb(entry));
+    if (cloudRes.ok && cloudRes.savedRow) {
+      const synced = mapPantryWeekMenuFromDb(cloudRes.savedRow);
+      setPantryWeekMenus((prev) => {
+        const updated = prev.map((m) => (m.id === entry.id ? synced : m));
+        saveState('pantry_week_menus', updated);
+        return updated;
+      });
+    }
+    addAuditLog('Despensa y Comedor', `Menú semanal guardado: ${entry.title}`);
+    return {
+      ok: true,
+      entry,
+      cloudSynced: cloudRes.ok,
+      missingTable: !cloudRes.ok && isMissingTableErr(cloudRes.error),
+      cloudError: cloudRes.error,
+    };
+  };
+
+  const savePantryWeeklyPurchase = async (
+    input: Omit<PantryWeeklyPurchase, 'id' | 'createdAt' | 'updatedAt'>,
+    options?: {
+      existingId?: string;
+      syncToSupplyPurchases?: boolean;
+      updateCatalogPrices?: boolean;
+    }
+  ): Promise<{
+    ok: boolean;
+    entry?: PantryWeeklyPurchase;
+    cloudSynced?: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const now = new Date().toISOString();
+    const existing = options?.existingId
+      ? pantryWeeklyPurchases.find((p) => p.id === options.existingId)
+      : undefined;
+    const syncToSupplies = options?.syncToSupplyPurchases !== false;
+    const updatePrices = options?.updateCatalogPrices !== false;
+
+    const totalPaid = Number(
+      (input.actualTotal > 0 ? input.actualTotal : input.estimatedTotal).toFixed(2)
+    );
+
+    let linkedSupplyPurchaseId = existing?.linkedSupplyPurchaseId || input.linkedSupplyPurchaseId;
+
+    // Sincronizar automáticamente con Insumos y Compras (Área: comida_trabajadores) y Control de Costos
+    if (syncToSupplies && input.status === 'comprada' && totalPaid > 0) {
+      const supplyEntryId =
+        linkedSupplyPurchaseId || `pur-desp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+      const existingSupplyPur = supplyPurchases.find((sp) => sp.id === supplyEntryId);
+      const supplyPurchaseEntry: SupplyPurchase = {
+        id: supplyEntryId,
+        purchaseDate: input.purchaseDate,
+        supplyItemId: '',
+        supplyName: `Despensa Semanal — ${input.menuWeekTitle} (${input.workersMealsCount} trab.)`,
+        area: 'comida_trabajadores',
+        supplierName: 'Mercado / Carnicería / Cremería / Tienda',
+        quantity: 1,
+        unit: 'semana',
+        unitCost: totalPaid,
+        totalCost: totalPaid,
+        paymentMethod: 'efectivo',
+        invoiceRef: `${input.weekStartDate} a ${input.weekEndDate}`,
+        notes: input.notes || `Compra semanal vinculada desde Despensa y Comedor (${input.items.length} artículos).`,
+        createdAt: existingSupplyPur?.createdAt || now,
+        updatedAt: now,
+      };
+      linkedSupplyPurchaseId = supplyEntryId;
+
+      setSupplyPurchases((prev) => {
+        const exists = prev.some((sp) => sp.id === supplyEntryId);
+        const updated = exists
+          ? prev.map((sp) => (sp.id === supplyEntryId ? supplyPurchaseEntry : sp))
+          : [supplyPurchaseEntry, ...prev];
+        saveState('supply_purchases', updated);
+        return updated;
+      });
+      await pushUpsertToSupabase('supply_purchases', mapSupplyPurchaseToDb(supplyPurchaseEntry));
+    }
+
+    // Actualizar precios de referencia en el catálogo de despensa si el comprador capturó precios nuevos
+    if (updatePrices && Array.isArray(input.items) && input.items.length > 0) {
+      const priceUpdates = new Map<string, number>();
+      for (const line of input.items) {
+        if (line.catalogId && Number(line.unitPrice) > 0) {
+          priceUpdates.set(line.catalogId, Number(Number(line.unitPrice).toFixed(2)));
+        }
+      }
+      if (priceUpdates.size > 0) {
+        const changedProducts: PantryProductItem[] = [];
+        setPantryCatalog((prev) => {
+          const updated = prev.map((prod) => {
+            const nextPrice = priceUpdates.get(prod.id);
+            if (nextPrice !== undefined && Math.abs(nextPrice - prod.unitPrice) >= 0.01) {
+              const nextProd = { ...prod, unitPrice: nextPrice, updatedAt: now };
+              changedProducts.push(nextProd);
+              return nextProd;
+            }
+            return prod;
+          });
+          if (changedProducts.length > 0) {
+            saveState('pantry_catalog', updated);
+          }
+          return updated;
+        });
+        if (changedProducts.length > 0 && supabaseConfig.isConnected && isOnline) {
+          const client = getSupabaseClient(supabaseConfig.url, supabaseConfig.anonKey);
+          if (client) {
+            await upsertRowsToSupabase(
+              client,
+              'pantry_catalog',
+              changedProducts.map(mapPantryProductToDb)
+            );
+          }
+        }
+      }
+    }
+
+    const entry: PantryWeeklyPurchase = {
+      ...input,
+      id: existing?.id || `desp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      estimatedTotal: Number(Number(input.estimatedTotal || 0).toFixed(2)),
+      actualTotal: Number(Number(input.actualTotal || 0).toFixed(2)),
+      linkedSupplyPurchaseId,
+      createdBy: input.createdBy || currentUser?.fullName || currentUser?.username || 'Admin',
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+
+    setPantryWeeklyPurchases((prev) => {
+      const exists = prev.some((p) => p.id === entry.id);
+      const updated = exists
+        ? prev.map((p) => (p.id === entry.id ? entry : p))
+        : [entry, ...prev];
+      saveState('pantry_weekly_purchases', updated);
+      return updated;
+    });
+
+    const cloudRes = await pushUpsertToSupabase(
+      'pantry_weekly_purchases',
+      mapPantryWeeklyPurchaseToDb(entry)
+    );
+    if (cloudRes.ok && cloudRes.savedRow) {
+      const synced = mapPantryWeeklyPurchaseFromDb(cloudRes.savedRow);
+      setPantryWeeklyPurchases((prev) => {
+        const updated = prev.map((p) => (p.id === entry.id ? synced : p));
+        saveState('pantry_weekly_purchases', updated);
+        return updated;
+      });
+    }
+
+    addAuditLog(
+      'Despensa y Comedor',
+      `Compra semanal ${existing ? 'actualizada' : 'registrada'}: ${entry.menuWeekTitle} (${entry.workersMealsCount} trab. • $${totalPaid.toLocaleString('es-MX')})`
+    );
+    return {
+      ok: true,
+      entry,
+      cloudSynced: cloudRes.ok,
+      missingTable: !cloudRes.ok && isMissingTableErr(cloudRes.error),
+      cloudError: cloudRes.error,
+    };
+  };
+
+  const deletePantryWeeklyPurchase = async (
+    id: string
+  ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    const target = pantryWeeklyPurchases.find((p) => p.id === id);
+    setPantryWeeklyPurchases((prev) => {
+      const updated = prev.filter((p) => p.id !== id);
+      saveState('pantry_weekly_purchases', updated);
+      return updated;
+    });
+    const res = await pushDeleteToSupabase('pantry_weekly_purchases', id);
+    if (target?.linkedSupplyPurchaseId) {
+      await deleteSupplyPurchase(target.linkedSupplyPurchaseId);
+    }
+    addAuditLog('Despensa y Comedor', `Compra semanal de despensa eliminada (${id})`);
+    return { ok: true, cloudSynced: res.ok };
+  };
+
+  const restoreDefaultPantryData = async (): Promise<{
+    ok: boolean;
+    cloudSynced: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    setPantryCatalog(DEFAULT_PANTRY_CATALOG);
+    setPantryWeekMenus(DEFAULT_PANTRY_WEEK_MENUS);
+    saveState('pantry_catalog', DEFAULT_PANTRY_CATALOG);
+    saveState('pantry_week_menus', DEFAULT_PANTRY_WEEK_MENUS);
+
+    let cloudSynced = false;
+    let missingTable = false;
+    let cloudError: string | undefined;
+
+    if (supabaseConfig.isConnected && isOnline) {
+      const client = getSupabaseClient(supabaseConfig.url, supabaseConfig.anonKey);
+      if (client) {
+        const catRes = await upsertRowsToSupabase(
+          client,
+          'pantry_catalog',
+          DEFAULT_PANTRY_CATALOG.map(mapPantryProductToDb)
+        );
+        const menuRes = await upsertRowsToSupabase(
+          client,
+          'pantry_week_menus',
+          DEFAULT_PANTRY_WEEK_MENUS.map(mapPantryWeekMenuToDb)
+        );
+        cloudSynced = catRes.ok && menuRes.ok;
+        missingTable = Boolean(catRes.missingTable || menuRes.missingTable);
+        cloudError = catRes.error || menuRes.error;
+      }
+    }
+    addAuditLog('Despensa y Comedor', 'Plantilla base de 4 semanas y catálogo restaurados');
+    return { ok: true, cloudSynced, missingTable, cloudError };
+  };
+
+  const saveMonthlyBudgetConfig = async (
+    config: MonthlyBudgetConfig
+  ): Promise<{
+    ok: boolean;
+    entry?: MonthlyBudgetConfig;
+    cloudSynced?: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const now = new Date().toISOString();
+    const entry: MonthlyBudgetConfig = {
+      ...config,
+      id: config.id || DEFAULT_MONTHLY_BUDGET_CONFIG.id,
+      periodKey: config.periodKey || 'general',
+      weeklyPackagesTarget: Math.max(0, Math.round(Number(config.weeklyPackagesTarget || 0))),
+      weeklyStemsTarget: Math.max(0, Math.round(Number(config.weeklyStemsTarget || 0))),
+      categories: config.categories.map((c) => ({
+        ...c,
+        monthlyBudget: Math.max(0, Number(Number(c.monthlyBudget || 0).toFixed(2))),
+        manualExtraSpent: Math.max(0, Number(Number(c.manualExtraSpent || 0).toFixed(2))),
+      })),
+      createdAt: config.createdAt || now,
+      updatedAt: now,
+    };
+
+    setMonthlyBudgetConfig(entry);
+    saveState('monthly_budget_config', entry);
+
+    const cloudRes = await pushUpsertToSupabase(
+      'monthly_budget_configs',
+      mapMonthlyBudgetConfigToDb(entry)
+    );
+    if (cloudRes.ok && cloudRes.savedRow) {
+      const synced = mapMonthlyBudgetConfigFromDb(cloudRes.savedRow);
+      setMonthlyBudgetConfig(synced);
+      saveState('monthly_budget_config', synced);
+    }
+
+    addAuditLog('Control de Costos', `Presupuesto mensual actualizado (${entry.title})`);
+    return {
+      ok: true,
+      entry,
+      cloudSynced: cloudRes.ok,
+      missingTable: !cloudRes.ok && isMissingTableErr(cloudRes.error),
+      cloudError: cloudRes.error,
+    };
+  };
+
   // Demo data wipe function (as requested in the prompt)
   const clearAllDemoData = async (options?: {
     includeCatalogs?: boolean;
@@ -4199,6 +4717,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setFoliarParchoneos([]);
     setIrrigationApplications([]);
     setMonitoringPins([]);
+    setPantryWeeklyPurchases([]);
 
     if (includeCatalogs) {
       setPayrollEmployees([]);
@@ -4262,6 +4781,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'foliar_parchoneos',
       'irrigation_applications',
       'monitoring_pins',
+      'pantry_weekly_purchases',
     ];
     operationalKeys.forEach((k) => saveState(k, []));
 
@@ -4292,6 +4812,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'foliar_parchoneos',
       'irrigation_applications',
       'monitoring_pins',
+      'pantry_weekly_purchases',
       'aroma_flower_sheets',
       'audit_logs',
       'active_loans',
@@ -4465,6 +4986,10 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           irrigationApplications,
           monitoringPins,
           supplyPriceList,
+          pantryCatalog,
+          pantryWeekMenus,
+          pantryWeeklyPurchases,
+          monthlyBudgetConfigs: [monthlyBudgetConfig],
           modules,
           tasks,
           irrigation,
@@ -4497,7 +5022,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const generateSupabaseSql = (): string => {
     if (onlyAromaFlowers) {
       return `-- ================================================================
--- AROMA FLOWER - ESQUEMA COMPLETO ACTUALIZADO PARA SUPABASE (23 TABLAS ACTIVAS)
+-- AROMA FLOWER - ESQUEMA COMPLETO ACTUALIZADO PARA SUPABASE (28 TABLAS ACTIVAS)
 -- Roles Activos: Admin y Producción (con permisos granulares por módulo y Mi Perfil)
 -- Módulos: Producción e Inventario General Único, Ventas y Puntos de Venta,
 --          Cargas de Camioneta y Prorrateo de Gastos, Notas de Remisión (Tablet),
@@ -5167,7 +5692,77 @@ CREATE TABLE IF NOT EXISTS supply_price_list (
 
 CREATE INDEX IF NOT EXISTS idx_supply_price_list_supplier ON supply_price_list (supplier_name, product_name);
 
--- 25. Normalización segura de ortografía "Tlapizaco" en registros históricos
+-- 25. Despensa y Comedor — Catálogo de Productos de Mercado / Tienda / Carnicería / Aseo
+CREATE TABLE IF NOT EXISTS pantry_catalog (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'tienda',
+    unit TEXT NOT NULL DEFAULT 'kg',
+    unit_price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    rounding_mode TEXT NOT NULL DEFAULT 'quarter',
+    default_weekly_qty NUMERIC(10, 3) NOT NULL DEFAULT 0,
+    notes TEXT DEFAULT '',
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pantry_catalog_cat ON pantry_catalog (category, name);
+
+-- 26. Despensa y Comedor — Menú Rotativo de 4 Semanas (Base 14 Comida / 13 Refrigerio)
+CREATE TABLE IF NOT EXISTS pantry_week_menus (
+    id TEXT PRIMARY KEY,
+    week_number INT NOT NULL DEFAULT 1,
+    title TEXT NOT NULL,
+    base_meals_workers INT NOT NULL DEFAULT 14,
+    base_snack_workers INT NOT NULL DEFAULT 13,
+    days JSONB NOT NULL DEFAULT '[]'::jsonb,
+    weekly_basics JSONB NOT NULL DEFAULT '[]'::jsonb,
+    weekly_cleaning JSONB NOT NULL DEFAULT '[]'::jsonb,
+    notes TEXT DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 27. Despensa y Comedor — Compras Semanales Calculadas y Liquidadas
+CREATE TABLE IF NOT EXISTS pantry_weekly_purchases (
+    id TEXT PRIMARY KEY,
+    purchase_date TEXT NOT NULL,
+    week_start_date TEXT NOT NULL DEFAULT '',
+    week_end_date TEXT NOT NULL DEFAULT '',
+    menu_week_id TEXT NOT NULL DEFAULT 'semana-1',
+    menu_week_title TEXT NOT NULL DEFAULT 'Semana 1',
+    workers_meals_count INT NOT NULL DEFAULT 14,
+    workers_snack_count INT NOT NULL DEFAULT 13,
+    include_snacks BOOLEAN NOT NULL DEFAULT TRUE,
+    include_cleaning BOOLEAN NOT NULL DEFAULT TRUE,
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    estimated_total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    actual_total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    category_totals JSONB NOT NULL DEFAULT '{}'::jsonb,
+    linked_supply_purchase_id TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'comprada',
+    notes TEXT DEFAULT '',
+    created_by TEXT DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pantry_weekly_purchases_date ON pantry_weekly_purchases (purchase_date DESC);
+
+-- 28. Presupuesto Mensual Operativo vs. Gasto Real (6 Rubros + Metas de Producción)
+CREATE TABLE IF NOT EXISTS monthly_budget_configs (
+    id TEXT PRIMARY KEY,
+    period_key TEXT NOT NULL DEFAULT 'general',
+    title TEXT NOT NULL DEFAULT 'Presupuesto Mensual Operativo',
+    weekly_packages_target INT NOT NULL DEFAULT 1306,
+    weekly_stems_target INT NOT NULL DEFAULT 31344,
+    categories JSONB NOT NULL DEFAULT '[]'::jsonb,
+    notes TEXT DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Normalización segura de ortografía "Tlapizaco" en registros históricos
 UPDATE bitacora_entries
 SET module_name = REPLACE(REPLACE(module_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco', 'Tlapizaco')
 WHERE module_name ILIKE '%lapisaco%';
@@ -5186,7 +5781,7 @@ SET unit_name = REPLACE(REPLACE(unit_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco'
     greenhouse_name = REPLACE(REPLACE(greenhouse_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco', 'Tlapizaco')
 WHERE unit_name ILIKE '%lapisaco%' OR module_name ILIKE '%lapisaco%' OR greenhouse_name ILIKE '%lapisaco%';
 
--- 26. Habilitar RLS y políticas de acceso para las 24 tablas activas de Aroma Flower
+-- Habilitar RLS y políticas de acceso para las 28 tablas activas de Aroma Flower
 DO $$
 DECLARE
   t TEXT;
@@ -5214,7 +5809,11 @@ DECLARE
     'foliar_parchoneos',
     'irrigation_applications',
     'monitoring_pins',
-    'supply_price_list'
+    'supply_price_list',
+    'pantry_catalog',
+    'pantry_week_menus',
+    'pantry_weekly_purchases',
+    'monthly_budget_configs'
   ];
 BEGIN
   FOREACH t IN ARRAY tbls LOOP
@@ -5563,6 +6162,7 @@ DELETE FROM foliar_general_applications;
 DELETE FROM foliar_parchoneos;
 DELETE FROM irrigation_applications;
 DELETE FROM monitoring_pins;
+DELETE FROM pantry_weekly_purchases;
 DELETE FROM payroll_employees;
 DELETE FROM suppliers;
 DELETE FROM sales_points;
@@ -5617,6 +6217,10 @@ COMMIT;
       irrigationApplications,
       monitoringPins,
       supplyPriceList,
+      pantryCatalog,
+      pantryWeekMenus,
+      pantryWeeklyPurchases,
+      monthlyBudgetConfig,
     };
     return JSON.stringify(backup, null, 2);
   };
@@ -5662,6 +6266,10 @@ COMMIT;
       if (data.irrigationApplications) setIrrigationApplications(data.irrigationApplications);
       if (data.monitoringPins) setMonitoringPins(data.monitoringPins);
       if (data.supplyPriceList) setSupplyPriceList(data.supplyPriceList);
+      if (data.pantryCatalog) setPantryCatalog(data.pantryCatalog);
+      if (data.pantryWeekMenus) setPantryWeekMenus(data.pantryWeekMenus);
+      if (data.pantryWeeklyPurchases) setPantryWeeklyPurchases(data.pantryWeeklyPurchases);
+      if (data.monthlyBudgetConfig) setMonthlyBudgetConfig(data.monthlyBudgetConfig);
 
       setDemoDataCleared(false);
       addAuditLog('Restauración de Respaldo', 'Base de datos restaurada desde archivo JSON');
@@ -5791,6 +6399,17 @@ COMMIT;
         importSupplyPriceList,
         deleteSupplyPriceListItem,
         clearSupplyPriceList,
+        pantryCatalog,
+        savePantryProduct,
+        deletePantryProduct,
+        pantryWeekMenus,
+        savePantryWeekMenu,
+        pantryWeeklyPurchases,
+        savePantryWeeklyPurchase,
+        deletePantryWeeklyPurchase,
+        restoreDefaultPantryData,
+        monthlyBudgetConfig,
+        saveMonthlyBudgetConfig,
         refreshFromSupabase,
         addModule,
         updateModule,

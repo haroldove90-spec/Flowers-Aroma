@@ -46,10 +46,10 @@ export const MANUAL_META = {
   edition: 'Edición 2026',
   version: 'Versión 2.6',
   scope: 'Unidades Santa Cruz · Saúl · Tlapizaco',
-  modulesCount: 15,
+  modulesCount: 16,
   rolesCount: 4,
   varietiesCount: 23,
-  cloudTablesCount: 24,
+  cloudTablesCount: 28,
 };
 
 export const MANUAL_CHAPTERS: ManualChapter[] = [
@@ -70,7 +70,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
           'El sistema cubre de manera nativa la operación de las unidades productivas Santa Cruz (Módulos 1 y 2), Saúl (Módulos 1 y 2) y Tlapizaco (Módulos 1, 2 y 3), así como la distribución comercial hacia mercados y puntos de venta como la Central de Abastos y rutas regionales.',
         ],
         bullets: [
-          'Centralización de 15 módulos operativos y administrativos en una interfaz unificada.',
+          'Centralización de 16 módulos operativos y administrativos en una interfaz unificada.',
           'Trazabilidad completa desde el corte de rosa por variedad y calibre (LAR, MED, CHI) hasta la venta, cobranza y cálculo de utilidad.',
           'Control agronómico diario: bitácora de labores, aplicaciones foliares generales y por parchoneo, riego y monitoreo fitosanitario sobre croquis interactivo.',
           'Operación continua incluso en invernaderos con señal intermitente mediante almacenamiento local y sincronización en la nube.',
@@ -159,7 +159,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       },
       {
         id: 'mapa-modulos',
-        title: '2.2 Directorio de los 15 módulos activos',
+        title: '2.2 Directorio de los 16 módulos activos',
         paragraphs: [
           'El sistema organiza sus funciones en dos grandes grupos: Operación (campo y ventas) y Administración (finanzas, personal y catálogos).',
         ],
@@ -174,8 +174,9 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
             ['Aplicaciones Foliares', 'Operación', 'Registro de aplicaciones generales por unidad (1000L / 400L) y parchoneos localizados con cálculo automático de dosis y costo.'],
             ['Panel Admin y Usuarios', 'Administración', 'Indicadores generales, creación y edición de usuarios, contraseñas y asignación granular de módulos permitidos.'],
             ['Insumos y Aplicaciones', 'Administración', 'Almacén separado por área (Invernadero, Empaque, Comida, Otros), ficha técnica "¿Para qué sirve?", compras y descuento automático.'],
+            ['Despensa y Comedor', 'Administración', 'Planeador semanal automático por número de trabajadores basado en el menú rotativo de 4 semanas, descuento de existencia en cocina, exportación WhatsApp/Excel/PDF y sincronización automática con compras y costos.'],
             ['Lista de Precios (Insumos)', 'Administración', 'Importación/exportación Excel y CSV de cotizaciones de proveedores, comparador de mejor precio y control de ingredientes activos.'],
-            ['Control de Costos y Utilidad', 'Administración', 'Consolidado financiero de ingresos, egresos por categoría, nómina, proveedores y utilidad neta por periodo.'],
+            ['Control de Costos y Utilidad', 'Administración', 'Consolidado financiero de ingresos, egresos por categoría, presupuesto mensual editable vs. gasto real, metas semanales de paquetes/tallos y utilidad neta.'],
             ['Nómina y Pagos', 'Administración', 'Cálculo semanal automático (base 6 días, bono asistencia/puntualidad, fumigadas, cargadas, horas extra, destajos y préstamos).'],
             ['Préstamos, Desc. y Comis.', 'Administración', 'Control de préstamos a empleados, abonos, descuentos por falta, comisiones y bonos sincronizados con la nómina.'],
             ['Proveedores y Ctas. x Pagar', 'Administración', 'Directorio de proveedores, registro de compras a crédito, abonos parciales y seguimiento de saldos pendientes.'],

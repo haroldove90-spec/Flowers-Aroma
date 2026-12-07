@@ -21,6 +21,7 @@ import { EmployeeIncidentsView } from './components/admin/EmployeeIncidentsView'
 import { SuppliesAndAppsView } from './components/admin/SuppliesAndAppsView';
 import { CostControlView } from './components/admin/CostControlView';
 import { PriceListView } from './components/admin/PriceListView';
+import { PantryPlannerView } from './components/admin/PantryPlannerView';
 import { DailyProductionView } from './components/production/DailyProductionView';
 import { DailySalesView } from './components/sales/DailySalesView';
 import { SalesOperationsView } from './components/sales/SalesOperationsView';
@@ -93,6 +94,8 @@ const MainAppLayout: React.FC = () => {
         return <AdminProductsView />;
       case 'admin_lista_precios':
         return <PriceListView />;
+      case 'admin_despensa':
+        return <PantryPlannerView />;
       case 'produccion_dia':
         return <DailyProductionView />;
       case 'bitacora':

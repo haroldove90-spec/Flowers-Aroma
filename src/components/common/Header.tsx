@@ -24,6 +24,7 @@ import {
   PackageCheck,
   Tags,
   BookOpen,
+  ShoppingBasket,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { UserRole, getUserRoleDisplayInfo } from '../../types/greenhouse';
@@ -104,6 +105,7 @@ export const Header: React.FC = () => {
       { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares', icon: SprayCan },
       { id: 'ventas_operacion', label: 'Ventas, Remisiones y Cobranza', icon: Truck },
       { id: 'admin_insumos', label: 'Insumos y Aplicaciones', icon: Sprout },
+      { id: 'admin_despensa', label: 'Despensa y Comedor', icon: ShoppingBasket },
       { id: 'admin_costos', label: 'Control de Costos y Utilidad', icon: Calculator },
       { id: 'admin_pagos', label: 'Nómina y Pagos', icon: Wallet },
       { id: 'admin_incidencias', label: 'Préstamos, Desc. y Comis.', icon: CreditCard },

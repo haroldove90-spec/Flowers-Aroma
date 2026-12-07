@@ -29,6 +29,7 @@ export type AppModuleId =
   | 'admin_empleados'
   | 'admin_productos'
   | 'admin_lista_precios'
+  | 'admin_despensa'
   | 'resumen_ventas';
 
 export interface AppModuleDefinition {
@@ -53,6 +54,7 @@ export const APP_MODULES_CONFIG: AppModuleDefinition[] = [
   { id: 'admin_empleados', label: 'Empleados', shortLabel: 'Empleados', group: 'administracion' },
   { id: 'admin_productos', label: 'Catálogo de Productos', shortLabel: 'Productos', group: 'administracion' },
   { id: 'admin_lista_precios', label: 'Lista de Precios (Insumos)', shortLabel: 'Lista de Precios', group: 'administracion' },
+  { id: 'admin_despensa', label: 'Despensa y Comedor (Planeador Semanal)', shortLabel: 'Despensa', group: 'administracion' },
   { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', shortLabel: 'Histórico', group: 'administracion' },
 ];
 
@@ -1319,6 +1321,153 @@ export interface SupplyPriceListItem {
   createdAt: string;
   updatedAt?: string;
 }
+
+// ==================== DESPENSA Y COMEDOR (PLANEADOR SEMANAL AUTOMÁTICO) ====================
+
+export type PantryCategory =
+  | 'verdura'
+  | 'carne'
+  | 'tienda'
+  | 'cremeria'
+  | 'tortilleria'
+  | 'refrigerio'
+  | 'aseo'
+  | 'otros';
+
+export type PantryRoundingMode = 'integer' | 'quarter' | 'tenth' | 'exact';
+
+export const PANTRY_CATEGORY_META: Record<
+  PantryCategory,
+  { label: string; shortLabel: string; order: number }
+> = {
+  verdura: { label: 'Verdura y Fruta', shortLabel: 'Verdura', order: 1 },
+  carne: { label: 'Carnicería y Pollo', shortLabel: 'Carne', order: 2 },
+  cremeria: { label: 'Cremería y Lácteos', shortLabel: 'Cremería', order: 3 },
+  tienda: { label: 'Tienda y Abarrotes', shortLabel: 'Tienda', order: 4 },
+  tortilleria: { label: 'Tortillería y Masa', shortLabel: 'Tortillería', order: 5 },
+  refrigerio: { label: 'Refrigerios y Bebidas', shortLabel: 'Refrigerio', order: 6 },
+  aseo: { label: 'Artículos de Aseo', shortLabel: 'Aseo', order: 7 },
+  otros: { label: 'Otros / Botanas', shortLabel: 'Otros', order: 8 },
+};
+
+export interface PantryProductItem {
+  id: string;
+  name: string;
+  category: PantryCategory;
+  unit: string; // 'kg' | 'g' | 'L' | 'pza' | 'bolsa' | 'sobre' | 'paq' | 'caja' | 'docena' | 'mxn'
+  unitPrice: number; // Precio unitario de referencia ($ MXN)
+  roundingMode: PantryRoundingMode;
+  defaultWeeklyQty?: number;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PantryIngredientLine {
+  id: string;
+  catalogId?: string;
+  name: string;
+  category: PantryCategory;
+  quantity: number; // Cantidad para la base del menú (14 personas comida / 13 refrigerio)
+  unit: string;
+  roundingMode?: PantryRoundingMode;
+  scaleBasis?: 'meals' | 'snacks' | 'fixed'; // Escala por trabajadores comida, refrigerio o fijo semanal
+}
+
+export interface PantryDayMenu {
+  dayKey: 'lunes' | 'martes' | 'miercoles' | 'jueves' | 'viernes' | 'sabado';
+  dayLabel: string;
+  mainDish: string;
+  starter: string;
+  beansNote: string;
+  snackTitle: string;
+  mainIngredients: PantryIngredientLine[];
+  starterIngredients: PantryIngredientLine[];
+  snackIngredients: PantryIngredientLine[];
+}
+
+export interface PantryWeekMenu {
+  id: string; // 'semana-1' | 'semana-2' | 'semana-3' | 'semana-4'
+  weekNumber: number;
+  title: string;
+  baseMealsWorkers: number; // default 14
+  baseSnackWorkers: number; // default 13
+  days: PantryDayMenu[];
+  weeklyBasics: PantryIngredientLine[]; // Frijol, cebolla, ajo, aceite, tortilla, Knorr, sobres agua, etc.
+  weeklyCleaning: PantryIngredientLine[]; // Brilosa, Clarasol, Downy, Ariel
+  notes?: string;
+  updatedAt?: string;
+}
+
+export interface PantryPurchaseLine {
+  catalogId?: string;
+  name: string;
+  category: PantryCategory;
+  unit: string;
+  baseQty: number;
+  scaledQty: number;
+  kitchenStock: number;
+  qtyToBuy: number;
+  unitPrice: number;
+  actualSubtotal: number;
+  checked: boolean;
+  sources?: string[];
+}
+
+export interface PantryWeeklyPurchase {
+  id: string;
+  purchaseDate: string; // YYYY-MM-DD
+  weekStartDate: string; // YYYY-MM-DD
+  weekEndDate: string; // YYYY-MM-DD
+  menuWeekId: string;
+  menuWeekTitle: string;
+  workersMealsCount: number;
+  workersSnackCount: number;
+  includeSnacks: boolean;
+  includeCleaning: boolean;
+  items: PantryPurchaseLine[];
+  estimatedTotal: number;
+  actualTotal: number;
+  categoryTotals: Record<string, number>;
+  linkedSupplyPurchaseId?: string;
+  status: 'planeada' | 'comprada';
+  notes?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+// ==================== PRESUPUESTO MENSUAL VS. GASTO REAL (3_GASTOS) ====================
+
+export type MonthlyBudgetCategoryKey =
+  | 'mano_obra'
+  | 'insumos_agricolas'
+  | 'materiales_empaque'
+  | 'gastos_directos_despensa'
+  | 'gastos_indirectos'
+  | 'herramienta';
+
+export interface MonthlyBudgetCategoryItem {
+  key: MonthlyBudgetCategoryKey;
+  label: string;
+  description: string;
+  monthlyBudget: number;
+  manualExtraSpent?: number; // Gasto adicional capturado manualmente en el mes (ej. luz, internet, herramienta no capturada en proveedores)
+}
+
+export interface MonthlyBudgetConfig {
+  id: string; // ej. 'presupuesto-mensual-aroma'
+  periodKey: string; // 'general' o 'YYYY-MM'
+  title: string;
+  weeklyPackagesTarget: number; // 1306
+  weeklyStemsTarget: number; // 31344
+  categories: MonthlyBudgetCategoryItem[];
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 
 
 

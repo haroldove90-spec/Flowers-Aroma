@@ -12,9 +12,19 @@ import {
   Sprout,
   Receipt,
   Calendar,
+  Target,
+  Edit3,
+  Save,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
+import { MonthlyBudgetConfig } from '../../types/greenhouse';
+import { PANTRY_AND_BUDGET_SQL } from './PantryPlannerView';
 import {
   CostAnalysisExportData,
   exportCostAnalysisExcel,
@@ -46,6 +56,9 @@ export const CostControlView: React.FC = () => {
     truckLoads,
     remissionNotes,
     dailySales,
+    pantryWeeklyPurchases,
+    monthlyBudgetConfig,
+    saveMonthlyBudgetConfig,
   } = useGreenhouse();
 
   const [useAllHistory, setUseAllHistory] = useState<boolean>(true);
@@ -54,6 +67,15 @@ export const CostControlView: React.FC = () => {
   const [dateFrom, setDateFrom] = useState<string>(firstDayOfMonth);
   const [dateTo, setDateTo] = useState<string>(today);
   const [stemsPerPackageStr, setStemsPerPackageStr] = useState<string>('25');
+
+  // Monthly Budget vs Actual state
+  const [budgetMonth, setBudgetMonth] = useState<string>(today.slice(0, 7));
+  const [isEditingBudget, setIsEditingBudget] = useState<boolean>(false);
+  const [budgetDraft, setBudgetDraft] = useState<MonthlyBudgetConfig>(monthlyBudgetConfig);
+  const [savingBudget, setSavingBudget] = useState<boolean>(false);
+  const [budgetNotice, setBudgetNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showBudgetSqlBanner, setShowBudgetSqlBanner] = useState<boolean>(false);
+  const [copiedBudgetSql, setCopiedBudgetSql] = useState<boolean>(false);
 
   const stemsPerPackage = Math.max(1, parseIntPos(stemsPerPackageStr) || 25);
 
@@ -206,6 +228,186 @@ export const CostControlView: React.FC = () => {
     { label: 'Proveedores y Gastos Operativos', amount: analysis.supplierOpsCost, color: 'bg-[#C3A25D]' },
     { label: 'Gastos de Viaje / Venta (Fletes, Casetas, Piso)', amount: analysis.logisticsTripCost, color: 'bg-[#000000]' },
   ];
+
+  // Monthly Budget vs Actual Expense Analysis (6 Rubros from 3_Gastos.csv)
+  const monthlyBudgetAnalysis = useMemo(() => {
+    const inMonth = (iso?: string) => (iso || '').slice(0, 7) === budgetMonth;
+    const cfg = isEditingBudget ? budgetDraft : monthlyBudgetConfig;
+
+    const mPayroll = round2(
+      payrollWeeks
+        .filter((w) => inMonth(w.endDate || w.startDate))
+        .reduce((acc, w) => acc + Number(w.grandTotalPay || 0), 0)
+    );
+
+    const mPurchasesInvernadero = round2(
+      supplyPurchases
+        .filter((p) => inMonth(p.purchaseDate) && p.area === 'invernadero')
+        .reduce((acc, p) => acc + Number(p.totalCost || 0), 0)
+    );
+    const mSuppliersAgro = round2(
+      supplierPayments
+        .filter((s) => inMonth(s.paymentDate) && (s.category === 'agroquimicos' || s.category === 'fertilizantes'))
+        .reduce((acc, s) => acc + Number(s.paidAmount || s.amount || 0), 0)
+    );
+
+    const mPurchasesEmpaque = round2(
+      supplyPurchases
+        .filter((p) => inMonth(p.purchaseDate) && p.area === 'empaque')
+        .reduce((acc, p) => acc + Number(p.totalCost || 0), 0)
+    );
+    const mSuppliersEmpaque = round2(
+      supplierPayments
+        .filter((s) => inMonth(s.paymentDate) && s.category === 'empaques')
+        .reduce((acc, s) => acc + Number(s.paidAmount || s.amount || 0), 0)
+    );
+
+    const mPurchasesDespensa = round2(
+      supplyPurchases
+        .filter((p) => inMonth(p.purchaseDate) && p.area === 'comida_trabajadores')
+        .reduce((acc, p) => acc + Number(p.totalCost || 0), 0)
+    );
+    const mUnlinkedPantry = round2(
+      pantryWeeklyPurchases
+        .filter(
+          (p) =>
+            inMonth(p.purchaseDate) &&
+            p.status === 'comprada' &&
+            !p.linkedSupplyPurchaseId
+        )
+        .reduce((acc, p) => acc + Number(p.actualTotal || p.estimatedTotal || 0), 0)
+    );
+
+    const mSuppliersIndirect = round2(
+      supplierPayments
+        .filter(
+          (s) =>
+            inMonth(s.paymentDate) &&
+            (s.category === 'servicios' ||
+              s.category === 'fletes_transporte' ||
+              s.category === 'renta' ||
+              s.category === 'otros')
+        )
+        .reduce((acc, s) => acc + Number(s.paidAmount || s.amount || 0), 0)
+    );
+    const mTrips = round2(
+      truckLoads
+        .filter((l) => inMonth(l.loadDate))
+        .reduce((acc, l) => acc + Number(l.totalExpenses || 0), 0)
+    );
+    const mPurchasesOtros = round2(
+      supplyPurchases
+        .filter((p) => inMonth(p.purchaseDate) && p.area === 'otros')
+        .reduce((acc, p) => acc + Number(p.totalCost || 0), 0)
+    );
+
+    const mSuppliersMaint = round2(
+      supplierPayments
+        .filter((s) => inMonth(s.paymentDate) && s.category === 'mantenimiento')
+        .reduce((acc, s) => acc + Number(s.paidAmount || s.amount || 0), 0)
+    );
+
+    const autoActualByKey: Record<string, number> = {
+      mano_obra: mPayroll,
+      insumos_agricolas: round2(mPurchasesInvernadero + mSuppliersAgro),
+      materiales_empaque: round2(mPurchasesEmpaque + mSuppliersEmpaque),
+      gastos_directos_despensa: round2(mPurchasesDespensa + mUnlinkedPantry),
+      gastos_indirectos: round2(mSuppliersIndirect + mTrips + mPurchasesOtros),
+      herramienta: mSuppliersMaint,
+    };
+
+    const rows = cfg.categories.map((cat) => {
+      const autoActual = autoActualByKey[cat.key] || 0;
+      const manualExtra = Number(cat.manualExtraSpent || 0);
+      const totalActual = round2(autoActual + manualExtra);
+      const budget = Number(cat.monthlyBudget || 0);
+      const variance = round2(budget - totalActual);
+      const pct = budget > 0 ? (totalActual / budget) * 100 : 0;
+      return {
+        ...cat,
+        autoActual,
+        manualExtra,
+        totalActual,
+        variance,
+        pct,
+      };
+    });
+
+    const totalBudget = round2(rows.reduce((acc, r) => acc + r.monthlyBudget, 0));
+    const totalActual = round2(rows.reduce((acc, r) => acc + r.totalActual, 0));
+    const totalVariance = round2(totalBudget - totalActual);
+    const totalPct = totalBudget > 0 ? (totalActual / totalBudget) * 100 : 0;
+
+    // Production benchmark in selected month
+    const monthProd = dailyProductions.filter((p) => inMonth(p.productionDate));
+    const monthPackages = monthProd.reduce((acc, p) => acc + Number(p.grandTotal || 0), 0);
+    const monthStems = monthPackages * stemsPerPackage;
+    const weeklyPackagesAvg = round2(monthPackages / 4);
+    const weeklyStemsAvg = Math.round(monthStems / 4);
+    const monthlyPackagesTarget = Number(cfg.weeklyPackagesTarget || 1306) * 4;
+    const monthlyStemsTarget = Number(cfg.weeklyStemsTarget || 31344) * 4;
+    const targetCostPerPackage =
+      monthlyPackagesTarget > 0 ? totalBudget / monthlyPackagesTarget : 0;
+    const targetCostPerStem = monthlyStemsTarget > 0 ? totalBudget / monthlyStemsTarget : 0;
+
+    return {
+      rows,
+      totalBudget,
+      totalActual,
+      totalVariance,
+      totalPct,
+      monthPackages,
+      monthStems,
+      weeklyPackagesAvg,
+      weeklyStemsAvg,
+      weeklyPackagesTarget: Number(cfg.weeklyPackagesTarget || 1306),
+      weeklyStemsTarget: Number(cfg.weeklyStemsTarget || 31344),
+      monthlyPackagesTarget,
+      monthlyStemsTarget,
+      targetCostPerPackage,
+      targetCostPerStem,
+    };
+  }, [
+    budgetMonth,
+    isEditingBudget,
+    budgetDraft,
+    monthlyBudgetConfig,
+    payrollWeeks,
+    supplyPurchases,
+    supplierPayments,
+    pantryWeeklyPurchases,
+    truckLoads,
+    dailyProductions,
+    stemsPerPackage,
+  ]);
+
+  const handleStartEditBudget = () => {
+    setBudgetDraft(JSON.parse(JSON.stringify(monthlyBudgetConfig)));
+    setIsEditingBudget(true);
+  };
+
+  const handleSaveBudget = async () => {
+    setSavingBudget(true);
+    const res = await saveMonthlyBudgetConfig(budgetDraft);
+    setSavingBudget(false);
+    if (res.missingTable) {
+      setShowBudgetSqlBanner(true);
+      setBudgetNotice({
+        type: 'error',
+        text: 'Guardado localmente. Falta ejecutar el SQL de Presupuesto en Supabase para respaldar en la nube.',
+      });
+      setIsEditingBudget(false);
+      return;
+    }
+    setIsEditingBudget(false);
+    setBudgetNotice({
+      type: 'success',
+      text: res.cloudSynced
+        ? 'Presupuesto mensual guardado y sincronizado en Supabase.'
+        : 'Presupuesto mensual guardado localmente.',
+    });
+    setTimeout(() => setBudgetNotice(null), 5000);
+  };
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -539,10 +741,344 @@ export const CostControlView: React.FC = () => {
               <span className="text-[10px] font-bold uppercase text-stone-500">
                 Aplicaciones Registradas
               </span>
-              <p className="text-lg font-black text-[#000000] mt-0.5">
+              <p className="text-lg font-black text-[#000000] mt-0.5 tabular-nums">
                 {fmtMoney(analysis.appsCost)}
               </p>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ==================== PRESUPUESTO MENSUAL VS. GASTO REAL (3_GASTOS) ==================== */}
+      <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+        <div className="px-5 py-4 bg-[#FAF8F5] border-b border-stone-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Target className="w-5 h-5 text-[#5C1125] shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold text-[#000000]">
+                Presupuesto Mensual vs. Gasto Real (6 Rubros Operativos)
+              </h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Compara el presupuesto mensual de referencia contra los gastos reales de Nómina, Insumos, Despensa, Proveedores y Viajes.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <label className="text-xs font-bold text-stone-600">Mes:</label>
+            <input
+              type="month"
+              value={budgetMonth}
+              onChange={(e) => setBudgetMonth(e.target.value)}
+              className="px-2.5 py-1.5 border border-stone-300 rounded-lg text-xs font-bold bg-white tabular-nums"
+            />
+            {!isEditingBudget ? (
+              <button
+                type="button"
+                onClick={handleStartEditBudget}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#5C1125] hover:bg-[#430c1b] text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-[#C3A25D]" />
+                <span>Editar Presupuesto</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={savingBudget}
+                  onClick={handleSaveBudget}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#535B28] hover:bg-[#3f461e] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <Save className="w-3.5 h-3.5 text-[#C3A25D]" />
+                  <span>{savingBudget ? 'Guardando...' : 'Guardar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingBudget(false)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-700 text-xs font-semibold cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancelar</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="p-5 space-y-5">
+          {budgetNotice && (
+            <div
+              className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+                budgetNotice.type === 'success'
+                  ? 'bg-[#f7f8f2] border-[#dce4bf] text-[#535B28]'
+                  : 'bg-[#fbf2f4] border-[#ebccd4] text-[#5C1125]'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                {budgetNotice.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                {budgetNotice.text}
+              </span>
+              <button
+                type="button"
+                onClick={() => setBudgetNotice(null)}
+                className="p-0.5 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {showBudgetSqlBanner && (
+            <div className="bg-[#fcfaf4] border border-[#C3A25D] rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div>
+                <p className="font-bold text-[#5C1125]">
+                  Tabla "monthly_budget_configs" pendiente en Supabase
+                </p>
+                <p className="text-stone-600 mt-0.5">
+                  Copia el SQL y ejecútalo en Supabase &rarr; SQL Editor para guardar tu presupuesto mensual en la nube.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(PANTRY_AND_BUDGET_SQL);
+                  setCopiedBudgetSql(true);
+                  setTimeout(() => setCopiedBudgetSql(false), 2600);
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#5C1125] text-white font-bold cursor-pointer shrink-0"
+              >
+                {copiedBudgetSql ? (
+                  <Check className="w-3.5 h-3.5 text-[#C3A25D]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-[#C3A25D]" />
+                )}
+                <span>{copiedBudgetSql ? 'SQL Copiado' : 'Copiar SQL'}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Budget & Production Benchmark Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200">
+              <p className="text-xs font-semibold text-stone-500">Presupuesto Mensual Total</p>
+              <p className="text-xl font-black text-[#000000] tabular-nums mt-1">
+                {fmtMoney(monthlyBudgetAnalysis.totalBudget)}
+              </p>
+              <p className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
+                Costo objetivo: {fmtMoney(monthlyBudgetAnalysis.targetCostPerPackage)}/paq · {fmtMoney(monthlyBudgetAnalysis.targetCostPerStem)}/tallo
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200">
+              <p className="text-xs font-semibold text-stone-500">Gasto Real en {budgetMonth}</p>
+              <p className="text-xl font-black text-[#5C1125] tabular-nums mt-1">
+                {fmtMoney(monthlyBudgetAnalysis.totalActual)}
+              </p>
+              <p
+                className={`text-[11px] font-bold mt-0.5 tabular-nums ${
+                  monthlyBudgetAnalysis.totalVariance >= 0 ? 'text-[#535B28]' : 'text-rose-700'
+                }`}
+              >
+                {monthlyBudgetAnalysis.totalVariance >= 0
+                  ? `Disponible: ${fmtMoney(monthlyBudgetAnalysis.totalVariance)} (${monthlyBudgetAnalysis.totalPct.toFixed(1)}%)`
+                  : `Excedido: ${fmtMoney(Math.abs(monthlyBudgetAnalysis.totalVariance))} (${monthlyBudgetAnalysis.totalPct.toFixed(1)}%)`}
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200">
+              <p className="text-xs font-semibold text-stone-500">Meta Semanal de Paquetes</p>
+              {isEditingBudget ? (
+                <input
+                  type="number"
+                  min={0}
+                  value={budgetDraft.weeklyPackagesTarget}
+                  onChange={(e) =>
+                    setBudgetDraft((prev) => ({
+                      ...prev,
+                      weeklyPackagesTarget: Math.max(0, parseInt(e.target.value || '0', 10) || 0),
+                    }))
+                  }
+                  className="mt-1 w-full px-2.5 py-1 border border-stone-300 rounded-lg text-base font-black bg-white tabular-nums"
+                />
+              ) : (
+                <p className="text-xl font-black text-[#535B28] tabular-nums mt-1">
+                  {monthlyBudgetAnalysis.weeklyPackagesTarget.toLocaleString('es-MX')} paq/sem
+                </p>
+              )}
+              <p className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
+                Real mes: {monthlyBudgetAnalysis.monthPackages.toLocaleString('es-MX')} paq ({monthlyBudgetAnalysis.weeklyPackagesAvg}/sem)
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200">
+              <p className="text-xs font-semibold text-stone-500">Meta Semanal de Tallos</p>
+              {isEditingBudget ? (
+                <input
+                  type="number"
+                  min={0}
+                  value={budgetDraft.weeklyStemsTarget}
+                  onChange={(e) =>
+                    setBudgetDraft((prev) => ({
+                      ...prev,
+                      weeklyStemsTarget: Math.max(0, parseInt(e.target.value || '0', 10) || 0),
+                    }))
+                  }
+                  className="mt-1 w-full px-2.5 py-1 border border-stone-300 rounded-lg text-base font-black bg-white tabular-nums"
+                />
+              ) : (
+                <p className="text-xl font-black text-[#000000] tabular-nums mt-1">
+                  {monthlyBudgetAnalysis.weeklyStemsTarget.toLocaleString('es-MX')} tallos/sem
+                </p>
+              )}
+              <p className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
+                Real mes: {monthlyBudgetAnalysis.monthStems.toLocaleString('es-MX')} tallos ({monthlyBudgetAnalysis.weeklyStemsAvg.toLocaleString('es-MX')}/sem)
+              </p>
+            </div>
+          </div>
+
+          {/* 6-Category Comparison Table */}
+          <div className="overflow-x-auto border border-stone-200 rounded-xl">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#FAF8F5] border-b border-stone-200 text-[11px] font-bold text-stone-500">
+                  <th className="py-2.5 pl-4 pr-2">Rubro de Gasto</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Presupuesto / Mes</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Registrado Auto</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Extra Manual</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Total Real</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Diferencia</th>
+                  <th className="py-2.5 pl-2 pr-4 w-36 text-right whitespace-nowrap">Avance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {monthlyBudgetAnalysis.rows.map((row, idx) => {
+                  const isOver = row.totalActual > row.monthlyBudget && row.monthlyBudget > 0;
+                  return (
+                    <tr key={row.key} className="hover:bg-[#FAF8F5]/70">
+                      <td className="py-2.5 pl-4 pr-2 min-w-[200px]">
+                        <p className="font-bold text-[#000000]">{row.label}</p>
+                        <p className="text-[11px] text-stone-500">{row.description}</p>
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-bold tabular-nums whitespace-nowrap">
+                        {isEditingBudget ? (
+                          <input
+                            type="number"
+                            min={0}
+                            step="100"
+                            value={budgetDraft.categories[idx]?.monthlyBudget ?? 0}
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              setBudgetDraft((prev) => {
+                                const nextCats = [...prev.categories];
+                                nextCats[idx] = {
+                                  ...nextCats[idx],
+                                  monthlyBudget: Number.isFinite(val) && val >= 0 ? val : 0,
+                                };
+                                return { ...prev, categories: nextCats };
+                              });
+                            }}
+                            className="w-28 text-right px-2 py-1 border border-stone-300 rounded-md font-bold bg-white tabular-nums"
+                          />
+                        ) : (
+                          fmtMoney(row.monthlyBudget)
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-stone-600 tabular-nums whitespace-nowrap">
+                        {fmtMoney(row.autoActual)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
+                        {isEditingBudget ? (
+                          <input
+                            type="number"
+                            min={0}
+                            step="50"
+                            value={budgetDraft.categories[idx]?.manualExtraSpent ?? 0}
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              setBudgetDraft((prev) => {
+                                const nextCats = [...prev.categories];
+                                nextCats[idx] = {
+                                  ...nextCats[idx],
+                                  manualExtraSpent: Number.isFinite(val) && val >= 0 ? val : 0,
+                                };
+                                return { ...prev, categories: nextCats };
+                              });
+                            }}
+                            className="w-24 text-right px-2 py-1 border border-stone-300 rounded-md font-semibold bg-white tabular-nums"
+                          />
+                        ) : (
+                          <span className="text-stone-500">{fmtMoney(row.manualExtra)}</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-black text-[#000000] tabular-nums whitespace-nowrap">
+                        {fmtMoney(row.totalActual)}
+                      </td>
+                      <td
+                        className={`py-2.5 px-2 text-right font-bold tabular-nums whitespace-nowrap ${
+                          isOver ? 'text-rose-700' : 'text-[#535B28]'
+                        }`}
+                      >
+                        {isOver
+                          ? `-${fmtMoney(Math.abs(row.variance))}`
+                          : `+${fmtMoney(row.variance)}`}
+                      </td>
+                      <td className="py-2.5 pl-2 pr-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <div className="w-16 h-2 rounded-full bg-stone-100 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                isOver
+                                  ? 'bg-rose-600'
+                                  : row.pct > 85
+                                  ? 'bg-[#C3A25D]'
+                                  : 'bg-[#535B28]'
+                              }`}
+                              style={{ width: `${Math.min(100, row.pct)}%` }}
+                            />
+                          </div>
+                          <span
+                            className={`text-[11px] font-bold tabular-nums w-11 text-right ${
+                              isOver ? 'text-rose-700' : 'text-stone-700'
+                            }`}
+                          >
+                            {row.pct.toFixed(0)}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="bg-[#FAF8F5] border-t-2 border-stone-200 font-black text-xs">
+                  <td className="py-3 pl-4 pr-2 text-[#5C1125]">TOTAL MENSUAL OPERATIVO</td>
+                  <td className="py-3 px-2 text-right tabular-nums">
+                    {fmtMoney(monthlyBudgetAnalysis.totalBudget)}
+                  </td>
+                  <td className="py-3 px-2 text-right tabular-nums text-stone-600">—</td>
+                  <td className="py-3 px-2 text-right tabular-nums text-stone-600">—</td>
+                  <td className="py-3 px-2 text-right tabular-nums text-[#5C1125]">
+                    {fmtMoney(monthlyBudgetAnalysis.totalActual)}
+                  </td>
+                  <td
+                    className={`py-3 px-2 text-right tabular-nums ${
+                      monthlyBudgetAnalysis.totalVariance < 0 ? 'text-rose-700' : 'text-[#535B28]'
+                    }`}
+                  >
+                    {monthlyBudgetAnalysis.totalVariance < 0
+                      ? `-${fmtMoney(Math.abs(monthlyBudgetAnalysis.totalVariance))}`
+                      : `+${fmtMoney(monthlyBudgetAnalysis.totalVariance)}`}
+                  </td>
+                  <td className="py-3 pl-2 pr-4 text-right tabular-nums">
+                    {monthlyBudgetAnalysis.totalPct.toFixed(1)}%
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
         </div>
       </div>

@@ -42,6 +42,12 @@ import {
   IrrigationApplication,
   MonitoringPin,
   SupplyPriceListItem,
+  PantryProductItem,
+  PantryWeekMenu,
+  PantryWeeklyPurchase,
+  MonthlyBudgetConfig,
+  PantryCategory,
+  PantryRoundingMode,
 } from '../types/greenhouse';
 
 export const DEFAULT_SUPABASE_URL =
@@ -133,6 +139,10 @@ export async function testSupabaseConnection(
       client.from('irrigation_applications').select('id').limit(1),
       client.from('monitoring_pins').select('id').limit(1),
       client.from('supply_price_list').select('id').limit(1),
+      client.from('pantry_catalog').select('id').limit(1),
+      client.from('pantry_week_menus').select('id').limit(1),
+      client.from('pantry_weekly_purchases').select('id').limit(1),
+      client.from('monthly_budget_configs').select('id').limit(1),
     ]);
     const error = checks.find((c) => c.error)?.error;
     if (!error) {
@@ -1680,6 +1690,149 @@ export const mapSupplyPriceListFromDb = (r: any): SupplyPriceListItem => ({
   updatedAt: r.updated_at || undefined,
 });
 
+const normalizePantryCategory = (raw: any): PantryCategory => {
+  const valid: PantryCategory[] = [
+    'verdura',
+    'carne',
+    'tienda',
+    'cremeria',
+    'tortilleria',
+    'refrigerio',
+    'aseo',
+    'otros',
+  ];
+  return valid.includes(raw) ? raw : 'tienda';
+};
+
+const normalizeRoundingMode = (raw: any): PantryRoundingMode => {
+  if (raw === 'integer' || raw === 'tenth' || raw === 'exact') return raw;
+  return 'quarter';
+};
+
+export const mapPantryProductToDb = (p: PantryProductItem) => ({
+  id: p.id,
+  name: p.name || '',
+  category: normalizePantryCategory(p.category),
+  unit: p.unit || 'kg',
+  unit_price: Number(p.unitPrice || 0),
+  rounding_mode: normalizeRoundingMode(p.roundingMode),
+  default_weekly_qty: Number(p.defaultWeeklyQty || 0),
+  notes: p.notes || '',
+  active: p.active !== false,
+  created_at: p.createdAt || '',
+  updated_at: new Date().toISOString(),
+});
+
+export const mapPantryProductFromDb = (r: any): PantryProductItem => ({
+  id: String(r.id),
+  name: r.name || '',
+  category: normalizePantryCategory(r.category),
+  unit: r.unit || 'kg',
+  unitPrice: Number(r.unit_price || 0),
+  roundingMode: normalizeRoundingMode(r.rounding_mode),
+  defaultWeeklyQty: Number(r.default_weekly_qty || 0),
+  notes: r.notes || '',
+  active: r.active !== false,
+  createdAt: r.created_at || '',
+  updatedAt: r.updated_at || undefined,
+});
+
+export const mapPantryWeekMenuToDb = (m: PantryWeekMenu) => ({
+  id: m.id,
+  week_number: Number(m.weekNumber || 1),
+  title: m.title || `Semana ${m.weekNumber || 1}`,
+  base_meals_workers: Math.max(1, Number(m.baseMealsWorkers || 14)),
+  base_snack_workers: Math.max(1, Number(m.baseSnackWorkers || 13)),
+  days: Array.isArray(m.days) ? m.days : [],
+  weekly_basics: Array.isArray(m.weeklyBasics) ? m.weeklyBasics : [],
+  weekly_cleaning: Array.isArray(m.weeklyCleaning) ? m.weeklyCleaning : [],
+  notes: m.notes || '',
+  updated_at: new Date().toISOString(),
+});
+
+export const mapPantryWeekMenuFromDb = (r: any): PantryWeekMenu => ({
+  id: String(r.id),
+  weekNumber: Number(r.week_number || 1),
+  title: r.title || `Semana ${r.week_number || 1}`,
+  baseMealsWorkers: Math.max(1, Number(r.base_meals_workers || 14)),
+  baseSnackWorkers: Math.max(1, Number(r.base_snack_workers || 13)),
+  days: Array.isArray(r.days) ? r.days : [],
+  weeklyBasics: Array.isArray(r.weekly_basics) ? r.weekly_basics : [],
+  weeklyCleaning: Array.isArray(r.weekly_cleaning) ? r.weekly_cleaning : [],
+  notes: r.notes || '',
+  updatedAt: r.updated_at || undefined,
+});
+
+export const mapPantryWeeklyPurchaseToDb = (p: PantryWeeklyPurchase) => ({
+  id: p.id,
+  purchase_date: p.purchaseDate,
+  week_start_date: p.weekStartDate || p.purchaseDate,
+  week_end_date: p.weekEndDate || p.purchaseDate,
+  menu_week_id: p.menuWeekId || 'semana-1',
+  menu_week_title: p.menuWeekTitle || 'Semana 1',
+  workers_meals_count: Math.max(0, Number(p.workersMealsCount || 0)),
+  workers_snack_count: Math.max(0, Number(p.workersSnackCount || 0)),
+  include_snacks: p.includeSnacks !== false,
+  include_cleaning: p.includeCleaning !== false,
+  items: Array.isArray(p.items) ? p.items : [],
+  estimated_total: Number(p.estimatedTotal || 0),
+  actual_total: Number(p.actualTotal || 0),
+  category_totals: p.categoryTotals && typeof p.categoryTotals === 'object' ? p.categoryTotals : {},
+  linked_supply_purchase_id: p.linkedSupplyPurchaseId || '',
+  status: p.status === 'planeada' ? 'planeada' : 'comprada',
+  notes: p.notes || '',
+  created_by: p.createdBy || '',
+  created_at: p.createdAt || '',
+  updated_at: new Date().toISOString(),
+});
+
+export const mapPantryWeeklyPurchaseFromDb = (r: any): PantryWeeklyPurchase => ({
+  id: String(r.id),
+  purchaseDate: r.purchase_date || '',
+  weekStartDate: r.week_start_date || r.purchase_date || '',
+  weekEndDate: r.week_end_date || r.purchase_date || '',
+  menuWeekId: r.menu_week_id || 'semana-1',
+  menuWeekTitle: r.menu_week_title || 'Semana 1',
+  workersMealsCount: Math.max(0, Number(r.workers_meals_count || 0)),
+  workersSnackCount: Math.max(0, Number(r.workers_snack_count || 0)),
+  includeSnacks: r.include_snacks !== false,
+  includeCleaning: r.include_cleaning !== false,
+  items: Array.isArray(r.items) ? r.items : [],
+  estimatedTotal: Number(r.estimated_total || 0),
+  actualTotal: Number(r.actual_total || 0),
+  categoryTotals: r.category_totals && typeof r.category_totals === 'object' ? r.category_totals : {},
+  linkedSupplyPurchaseId: r.linked_supply_purchase_id || undefined,
+  status: r.status === 'planeada' ? 'planeada' : 'comprada',
+  notes: r.notes || undefined,
+  createdBy: r.created_by || undefined,
+  createdAt: r.created_at || '',
+  updatedAt: r.updated_at || undefined,
+});
+
+export const mapMonthlyBudgetConfigToDb = (b: MonthlyBudgetConfig) => ({
+  id: b.id,
+  period_key: b.periodKey || 'general',
+  title: b.title || 'Presupuesto Mensual Operativo',
+  weekly_packages_target: Number(b.weeklyPackagesTarget || 1306),
+  weekly_stems_target: Number(b.weeklyStemsTarget || 31344),
+  categories: Array.isArray(b.categories) ? b.categories : [],
+  notes: b.notes || '',
+  created_at: b.createdAt || '',
+  updated_at: new Date().toISOString(),
+});
+
+export const mapMonthlyBudgetConfigFromDb = (r: any): MonthlyBudgetConfig => ({
+  id: String(r.id),
+  periodKey: r.period_key || 'general',
+  title: r.title || 'Presupuesto Mensual Operativo',
+  weeklyPackagesTarget: Number(r.weekly_packages_target || 1306),
+  weeklyStemsTarget: Number(r.weekly_stems_target || 31344),
+  categories: Array.isArray(r.categories) ? r.categories : [],
+  notes: r.notes || undefined,
+  createdAt: r.created_at || '',
+  updatedAt: r.updated_at || undefined,
+});
+
 // ---------- Sync Helpers ----------
 
 export async function upsertRowsToSupabase(
@@ -1920,6 +2073,10 @@ export interface RemoteSnapshot {
   irrigationApplications?: IrrigationApplication[];
   monitoringPins?: MonitoringPin[];
   supplyPriceList?: SupplyPriceListItem[];
+  pantryCatalog?: PantryProductItem[];
+  pantryWeekMenus?: PantryWeekMenu[];
+  pantryWeeklyPurchases?: PantryWeeklyPurchase[];
+  monthlyBudgetConfigs?: MonthlyBudgetConfig[];
   modules?: GreenhouseModule[];
   tasks?: CulturalTask[];
   irrigation?: IrrigationLog[];
@@ -1966,6 +2123,10 @@ export async function fetchAllFromSupabase(
     irrigAppRes,
     monPinRes,
     priceListRes,
+    pantryCatRes,
+    pantryMenusRes,
+    pantryPurchasesRes,
+    budgetRes,
   ] = await Promise.all([
     client.from('app_users').select('*'),
     client.from('app_products').select('*').order('sort_order', { ascending: true }),
@@ -2011,6 +2172,22 @@ export async function fetchAllFromSupabase(
       .select('*')
       .order('supplier_name', { ascending: true })
       .order('product_name', { ascending: true }),
+    client
+      .from('pantry_catalog')
+      .select('*')
+      .order('category', { ascending: true })
+      .order('name', { ascending: true }),
+    client
+      .from('pantry_week_menus')
+      .select('*')
+      .order('week_number', { ascending: true }),
+    client
+      .from('pantry_weekly_purchases')
+      .select('*')
+      .order('purchase_date', { ascending: false }),
+    client
+      .from('monthly_budget_configs')
+      .select('*'),
   ]);
 
   const isMissingTable = (err: any) =>
@@ -2044,6 +2221,10 @@ export async function fetchAllFromSupabase(
     irrigAppRes,
     monPinRes,
     priceListRes,
+    pantryCatRes,
+    pantryMenusRes,
+    pantryPurchasesRes,
+    budgetRes,
   ];
 
   const mappedBase = {
@@ -2085,6 +2266,22 @@ export async function fetchAllFromSupabase(
     supplyPriceList:
       !priceListRes.error && priceListRes.data
         ? priceListRes.data.map(mapSupplyPriceListFromDb)
+        : undefined,
+    pantryCatalog:
+      !pantryCatRes.error && pantryCatRes.data
+        ? pantryCatRes.data.map(mapPantryProductFromDb)
+        : undefined,
+    pantryWeekMenus:
+      !pantryMenusRes.error && pantryMenusRes.data
+        ? pantryMenusRes.data.map(mapPantryWeekMenuFromDb)
+        : undefined,
+    pantryWeeklyPurchases:
+      !pantryPurchasesRes.error && pantryPurchasesRes.data
+        ? pantryPurchasesRes.data.map(mapPantryWeeklyPurchaseFromDb)
+        : undefined,
+    monthlyBudgetConfigs:
+      !budgetRes.error && budgetRes.data
+        ? budgetRes.data.map(mapMonthlyBudgetConfigFromDb)
         : undefined,
   };
 
@@ -2190,6 +2387,10 @@ export interface LocalStateSnapshot {
   irrigationApplications: IrrigationApplication[];
   monitoringPins: MonitoringPin[];
   supplyPriceList: SupplyPriceListItem[];
+  pantryCatalog: PantryProductItem[];
+  pantryWeekMenus: PantryWeekMenu[];
+  pantryWeeklyPurchases: PantryWeeklyPurchase[];
+  monthlyBudgetConfigs: MonthlyBudgetConfig[];
   modules: GreenhouseModule[];
   tasks: CulturalTask[];
   irrigation: IrrigationLog[];
@@ -2237,6 +2438,10 @@ export async function pushAllLocalToSupabase(
     { table: 'irrigation_applications', rows: state.irrigationApplications.map(mapIrrigationApplicationToDb) },
     { table: 'monitoring_pins', rows: state.monitoringPins.map(mapMonitoringPinToDb) },
     { table: 'supply_price_list', rows: state.supplyPriceList.map(mapSupplyPriceListToDb) },
+    { table: 'pantry_catalog', rows: state.pantryCatalog.map(mapPantryProductToDb) },
+    { table: 'pantry_week_menus', rows: state.pantryWeekMenus.map(mapPantryWeekMenuToDb) },
+    { table: 'pantry_weekly_purchases', rows: state.pantryWeeklyPurchases.map(mapPantryWeeklyPurchaseToDb) },
+    { table: 'monthly_budget_configs', rows: state.monthlyBudgetConfigs.map(mapMonthlyBudgetConfigToDb) },
   ];
 
   const batches = onlyAromaFlowers
