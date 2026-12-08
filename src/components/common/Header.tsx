@@ -25,6 +25,7 @@ import {
   Tags,
   BookOpen,
   ShoppingBasket,
+  Wrench,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { UserRole, getUserRoleDisplayInfo } from '../../types/greenhouse';
@@ -105,6 +106,7 @@ export const Header: React.FC = () => {
       { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares', icon: SprayCan },
       { id: 'ventas_operacion', label: 'Ventas, Remisiones y Cobranza', icon: Truck },
       { id: 'admin_insumos', label: 'Insumos y Aplicaciones', icon: Sprout },
+      { id: 'admin_almacen_general', label: 'Almacén General', icon: Wrench },
       { id: 'admin_despensa', label: 'Despensa y Comedor', icon: ShoppingBasket },
       { id: 'admin_costos', label: 'Control de Costos y Utilidad', icon: Calculator },
       { id: 'admin_pagos', label: 'Nómina y Pagos', icon: Wallet },
@@ -157,6 +159,7 @@ export const Header: React.FC = () => {
     if (activeRole === 'bitacora') {
       return [
         { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
+        { id: 'admin_almacen_general', label: 'Almacén General', icon: Wrench },
         { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
         { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
       ];

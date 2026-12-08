@@ -46,6 +46,8 @@ import {
   PantryWeeklyPurchase,
   MonthlyBudgetConfig,
   BitacoraProductionCut,
+  WarehouseAsset,
+  WarehouseMovement,
   AppModuleId,
   APP_MODULES_CONFIG,
   DEFAULT_PRODUCTION_MODULES,
@@ -181,6 +183,10 @@ import {
   mapTaskToDb,
   mapTruckLoadFromDb,
   mapTruckLoadToDb,
+  mapWarehouseAssetFromDb,
+  mapWarehouseAssetToDb,
+  mapWarehouseMovementFromDb,
+  mapWarehouseMovementToDb,
   mapWorkerToDb,
   normalizeSupabaseUrl,
   pushAllLocalToSupabase,
@@ -511,6 +517,19 @@ interface GreenhouseContextType {
     existingId?: string
   ) => Promise<{ ok: boolean; entry?: BitacoraProductionCut; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
   deleteBitacoraProductionCut: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
+
+  // Almacén General (Equipos, Herramientas y Materiales de Trabajo + Entradas/Salidas)
+  warehouseAssets: WarehouseAsset[];
+  warehouseMovements: WarehouseMovement[];
+  saveWarehouseAsset: (
+    input: Omit<WarehouseAsset, 'id' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => Promise<{ ok: boolean; entry?: WarehouseAsset; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
+  deleteWarehouseAsset: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
+  addWarehouseMovement: (
+    input: Omit<WarehouseMovement, 'id' | 'createdAt' | 'assetName' | 'assetUnit' | 'unitCostSnapshot'>
+  ) => Promise<{ ok: boolean; entry?: WarehouseMovement; cloudSynced?: boolean; missingTable?: boolean; cloudError?: string }>;
+  deleteWarehouseMovement: (id: string) => Promise<{ ok: boolean; cloudSynced?: boolean }>;
 
   refreshFromSupabase: () => Promise<boolean>;
 
@@ -949,6 +968,33 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return [];
   });
 
+  // Almacén General (Equipos, Herramientas y Materiales de Trabajo)
+  const [warehouseAssets, setWarehouseAssets] = useState<WarehouseAsset[]>(() => {
+    const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}warehouse_assets`);
+    if (local) {
+      try {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+
+  const [warehouseMovements, setWarehouseMovements] = useState<WarehouseMovement[]>(() => {
+    const local = localStorage.getItem(`${STORAGE_KEY_PREFIX}warehouse_movements`);
+    if (local) {
+      try {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+
   // Inventario General Único (Consolidado Producción - Cargas de Camioneta - Remisiones Directas)
   const generalInventory = useMemo<GeneralInventoryRow[]>(() => {
     const map = new Map<string, GeneralInventoryRow>();
@@ -1163,6 +1209,8 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'pantry_weekly_purchases',
       'monthly_budget_configs',
       'bitacora_production_cuts',
+      'warehouse_assets',
+      'warehouse_movements',
     ]);
     if (onlyAromaFlowers && !ACTIVE_AROMA_TABLES.has(table)) {
       return { ok: true };
@@ -1228,6 +1276,8 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'pantry_weekly_purchases',
       'monthly_budget_configs',
       'bitacora_production_cuts',
+      'warehouse_assets',
+      'warehouse_movements',
     ]);
     if (onlyAromaFlowers && !ACTIVE_AROMA_TABLES.has(table)) {
       return { ok: true };
@@ -1430,6 +1480,14 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     ) {
       setBitacoraProductionCuts(snap.bitacoraProductionCuts);
       saveState('bitacora_production_cuts', snap.bitacoraProductionCuts);
+    }
+    if (snap.warehouseAssets !== undefined && !pendingTables.has('warehouse_assets')) {
+      setWarehouseAssets(snap.warehouseAssets);
+      saveState('warehouse_assets', snap.warehouseAssets);
+    }
+    if (snap.warehouseMovements !== undefined && !pendingTables.has('warehouse_movements')) {
+      setWarehouseMovements(snap.warehouseMovements);
+      saveState('warehouse_movements', snap.warehouseMovements);
     }
     if (snap.modules) {
       setModules(snap.modules);
@@ -2750,6 +2808,12 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!currentUser) return false;
     if (moduleId === 'mi_perfil' || moduleId === 'manual_usuario') return true;
     if (hasFullAccess(currentUser)) return true;
+    if (
+      moduleId === 'admin_almacen_general' &&
+      getUserRoleDisplayInfo(currentUser).roleId === 'bitacora'
+    ) {
+      return true;
+    }
     return getAllowedModulesForUser(currentUser).includes(moduleId as AppModuleId);
   };
 
@@ -4940,6 +5004,214 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return { ok: true, cloudSynced: res.ok };
   };
 
+  // ==================== ALMACÉN GENERAL (EQUIPOS, HERRAMIENTAS Y MATERIALES) ====================
+
+  const saveWarehouseAsset = async (
+    input: Omit<WarehouseAsset, 'id' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ): Promise<{
+    ok: boolean;
+    entry?: WarehouseAsset;
+    cloudSynced?: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const cleanName = (input.name || '').trim();
+    if (!cleanName) {
+      return { ok: false, cloudError: 'Ingresa el nombre del equipo, herramienta o material.' };
+    }
+    const now = new Date().toISOString();
+    const prevItem = existingId ? warehouseAssets.find((a) => a.id === existingId) : undefined;
+    const id = prevItem?.id || `wha-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const autoCode =
+      (input.code || '').trim() ||
+      prevItem?.code ||
+      `ALM-${String(warehouseAssets.length + 1).padStart(3, '0')}`;
+
+    const saved: WarehouseAsset = {
+      id,
+      code: autoCode,
+      name: cleanName,
+      category: input.category || 'herramienta',
+      unit: (input.unit || 'pza').trim(),
+      location: (input.location || 'Bodega Central').trim(),
+      condition: input.condition || 'operativo',
+      stock: Math.max(0, Number(input.stock || 0)),
+      minStock: Math.max(0, Number(input.minStock || 0)),
+      unitCost: Math.max(0, Number(input.unitCost || 0)),
+      notes: (input.notes || '').trim() || undefined,
+      active: input.active !== false,
+      createdAt: prevItem?.createdAt || now,
+      updatedAt: now,
+    };
+
+    setWarehouseAssets((prev) => {
+      const exists = prev.some((a) => a.id === saved.id);
+      const updated = (exists ? prev.map((a) => (a.id === saved.id ? saved : a)) : [saved, ...prev]).sort(
+        (a, b) => a.name.localeCompare(b.name)
+      );
+      saveState('warehouse_assets', updated);
+      return updated;
+    });
+
+    const cloudRes = await pushUpsertToSupabase('warehouse_assets', mapWarehouseAssetToDb(saved));
+    if (cloudRes.ok && cloudRes.savedRow) {
+      const synced = mapWarehouseAssetFromDb(cloudRes.savedRow);
+      setWarehouseAssets((prev) => {
+        const updated = prev
+          .map((a) => (a.id === saved.id ? synced : a))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        saveState('warehouse_assets', updated);
+        return updated;
+      });
+    }
+
+    addAuditLog(
+      'Almacén General',
+      `${prevItem ? 'Artículo actualizado' : 'Artículo registrado'}: ${saved.name} (${saved.stock} ${saved.unit})`
+    );
+    return {
+      ok: true,
+      entry: saved,
+      cloudSynced: cloudRes.ok,
+      missingTable: !cloudRes.ok && isMissingTableErr(cloudRes.error),
+      cloudError: cloudRes.error,
+    };
+  };
+
+  const deleteWarehouseAsset = async (
+    id: string
+  ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    setWarehouseAssets((prev) => {
+      const updated = prev.filter((a) => a.id !== id);
+      saveState('warehouse_assets', updated);
+      return updated;
+    });
+    const cloudRes = await pushDeleteToSupabase('warehouse_assets', id);
+    addAuditLog('Almacén General', `Artículo eliminado (${id})`);
+    return { ok: true, cloudSynced: cloudRes.ok };
+  };
+
+  const addWarehouseMovement = async (
+    input: Omit<WarehouseMovement, 'id' | 'createdAt' | 'assetName' | 'assetUnit' | 'unitCostSnapshot'>
+  ): Promise<{
+    ok: boolean;
+    entry?: WarehouseMovement;
+    cloudSynced?: boolean;
+    missingTable?: boolean;
+    cloudError?: string;
+  }> => {
+    const asset = warehouseAssets.find((a) => a.id === input.assetId);
+    if (!asset) {
+      return { ok: false, cloudError: 'Selecciona un artículo válido del catálogo de Almacén General.' };
+    }
+    const qty = Math.max(0, Number(input.quantity || 0));
+    if (qty <= 0) {
+      return { ok: false, cloudError: 'La cantidad debe ser mayor a cero.' };
+    }
+    const now = new Date().toISOString();
+    const movement: WarehouseMovement = {
+      id: `whm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      movementDate: (input.movementDate || now.slice(0, 10)).slice(0, 10),
+      assetId: asset.id,
+      assetName: asset.name,
+      assetUnit: asset.unit,
+      movementType: input.movementType === 'entrada' ? 'entrada' : 'salida',
+      reason: input.reason,
+      quantity: qty,
+      unitCostSnapshot: Number(asset.unitCost || 0),
+      responsibleName: (input.responsibleName || currentUser?.fullName || '').trim(),
+      unitLocation: (input.unitLocation || asset.location || '').trim() || undefined,
+      notes: (input.notes || '').trim() || undefined,
+      createdBy: currentUser?.fullName || currentUser?.username || 'Usuario',
+      createdAt: now,
+    };
+
+    const nextStock =
+      movement.movementType === 'entrada'
+        ? Math.round((Number(asset.stock || 0) + qty) * 100) / 100
+        : Math.max(0, Math.round((Number(asset.stock || 0) - qty) * 100) / 100);
+    const updatedAsset: WarehouseAsset = {
+      ...asset,
+      stock: nextStock,
+      updatedAt: now,
+    };
+
+    setWarehouseAssets((prev) => {
+      const updated = prev.map((a) => (a.id === updatedAsset.id ? updatedAsset : a));
+      saveState('warehouse_assets', updated);
+      return updated;
+    });
+
+    setWarehouseMovements((prev) => {
+      const updated = [movement, ...prev].sort(
+        (a, b) => b.movementDate.localeCompare(a.movementDate) || b.createdAt.localeCompare(a.createdAt)
+      );
+      saveState('warehouse_movements', updated);
+      return updated;
+    });
+
+    const [movRes, assetRes] = await Promise.all([
+      pushUpsertToSupabase('warehouse_movements', mapWarehouseMovementToDb(movement)),
+      pushUpsertToSupabase('warehouse_assets', mapWarehouseAssetToDb(updatedAsset)),
+    ]);
+
+    const missingTable =
+      (!movRes.ok && isMissingTableErr(movRes.error)) ||
+      (!assetRes.ok && isMissingTableErr(assetRes.error));
+
+    addAuditLog(
+      'Almacén General',
+      `${movement.movementType === 'entrada' ? 'Entrada' : 'Salida'}: ${qty} ${asset.unit} de ${asset.name} (${movement.responsibleName || 'Sin responsable'})`
+    );
+
+    return {
+      ok: true,
+      entry: movement,
+      cloudSynced: movRes.ok && assetRes.ok,
+      missingTable,
+      cloudError: movRes.error || assetRes.error,
+    };
+  };
+
+  const deleteWarehouseMovement = async (
+    id: string
+  ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    const target = warehouseMovements.find((m) => m.id === id);
+    setWarehouseMovements((prev) => {
+      const updated = prev.filter((m) => m.id !== id);
+      saveState('warehouse_movements', updated);
+      return updated;
+    });
+
+    let assetSyncOk = true;
+    if (target) {
+      const asset = warehouseAssets.find((a) => a.id === target.assetId);
+      if (asset) {
+        const revertedStock =
+          target.movementType === 'entrada'
+            ? Math.max(0, Math.round((Number(asset.stock || 0) - Number(target.quantity || 0)) * 100) / 100)
+            : Math.round((Number(asset.stock || 0) + Number(target.quantity || 0)) * 100) / 100;
+        const updatedAsset: WarehouseAsset = {
+          ...asset,
+          stock: revertedStock,
+          updatedAt: new Date().toISOString(),
+        };
+        setWarehouseAssets((prev) => {
+          const updated = prev.map((a) => (a.id === updatedAsset.id ? updatedAsset : a));
+          saveState('warehouse_assets', updated);
+          return updated;
+        });
+        const assetRes = await pushUpsertToSupabase('warehouse_assets', mapWarehouseAssetToDb(updatedAsset));
+        assetSyncOk = assetRes.ok;
+      }
+    }
+
+    const delRes = await pushDeleteToSupabase('warehouse_movements', id);
+    addAuditLog('Almacén General', `Movimiento eliminado y stock revertido (${id})`);
+    return { ok: true, cloudSynced: delRes.ok && assetSyncOk };
+  };
+
   // Demo data wipe function (as requested in the prompt)
   const clearAllDemoData = async (options?: {
     includeCatalogs?: boolean;
@@ -5057,11 +5329,12 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'monitoring_pins',
       'pantry_weekly_purchases',
       'bitacora_production_cuts',
+      'warehouse_movements',
     ];
     operationalKeys.forEach((k) => saveState(k, []));
 
     if (includeCatalogs) {
-      ['payroll_employees', 'suppliers', 'sales_points', 'sales_clients', 'supply_items'].forEach(
+      ['payroll_employees', 'suppliers', 'sales_points', 'sales_clients', 'supply_items', 'warehouse_assets'].forEach(
         (k) => saveState(k, [])
       );
     }
@@ -5089,6 +5362,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'monitoring_pins',
       'pantry_weekly_purchases',
       'bitacora_production_cuts',
+      'warehouse_movements',
       'aroma_flower_sheets',
       'audit_logs',
       'active_loans',
@@ -5113,7 +5387,8 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         'suppliers',
         'sales_points',
         'sales_clients',
-        'supply_items'
+        'supply_items',
+        'warehouse_assets'
       );
     }
     if (includeProducts) {
@@ -5267,6 +5542,8 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           pantryWeeklyPurchases,
           monthlyBudgetConfigs: [monthlyBudgetConfig],
           bitacoraProductionCuts,
+          warehouseAssets,
+          warehouseMovements,
           modules,
           tasks,
           irrigation,
@@ -6059,6 +6336,47 @@ CREATE TABLE IF NOT EXISTS bitacora_production_cuts (
 CREATE INDEX IF NOT EXISTS idx_bitacora_prod_cuts_date ON bitacora_production_cuts (cut_date DESC);
 CREATE INDEX IF NOT EXISTS idx_bitacora_prod_cuts_month ON bitacora_production_cuts (month_key DESC);
 
+-- 30. Almacén General: Catálogo de Equipos, Herramientas y Materiales de Trabajo
+CREATE TABLE IF NOT EXISTS warehouse_assets (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'herramienta',
+    unit TEXT NOT NULL DEFAULT 'pza',
+    location TEXT NOT NULL DEFAULT 'Bodega Central',
+    condition TEXT NOT NULL DEFAULT 'operativo',
+    stock NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    min_stock NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    unit_cost NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    notes TEXT DEFAULT '',
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_warehouse_assets_category ON warehouse_assets (category, name);
+
+-- 31. Almacén General: Control de Entradas y Salidas (Kárdex)
+CREATE TABLE IF NOT EXISTS warehouse_movements (
+    id TEXT PRIMARY KEY,
+    movement_date TEXT NOT NULL,
+    asset_id TEXT NOT NULL,
+    asset_name TEXT NOT NULL DEFAULT '',
+    asset_unit TEXT NOT NULL DEFAULT 'pza',
+    movement_type TEXT NOT NULL CHECK (movement_type IN ('entrada', 'salida')),
+    reason TEXT NOT NULL DEFAULT 'entrega_trabajador',
+    quantity NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    unit_cost_snapshot NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    responsible_name TEXT DEFAULT '',
+    unit_location TEXT DEFAULT '',
+    notes TEXT DEFAULT '',
+    created_by TEXT DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_warehouse_movements_date ON warehouse_movements (movement_date DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_warehouse_movements_asset ON warehouse_movements (asset_id);
+
 -- Normalización segura de ortografía "Tlapizaco" en registros históricos
 UPDATE bitacora_entries
 SET module_name = REPLACE(REPLACE(module_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco', 'Tlapizaco')
@@ -6078,7 +6396,7 @@ SET unit_name = REPLACE(REPLACE(unit_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco'
     greenhouse_name = REPLACE(REPLACE(greenhouse_name, 'Tlapisaco', 'Tlapizaco'), 'Lapisaco', 'Tlapizaco')
 WHERE unit_name ILIKE '%lapisaco%' OR module_name ILIKE '%lapisaco%' OR greenhouse_name ILIKE '%lapisaco%';
 
--- Habilitar RLS y políticas de acceso para las 29 tablas activas de Aroma Flower
+-- Habilitar RLS y políticas de acceso para las 31 tablas activas de Aroma Flower
 DO $$
 DECLARE
   t TEXT;
@@ -6111,7 +6429,9 @@ DECLARE
     'pantry_week_menus',
     'pantry_weekly_purchases',
     'monthly_budget_configs',
-    'bitacora_production_cuts'
+    'bitacora_production_cuts',
+    'warehouse_assets',
+    'warehouse_movements'
   ];
 BEGIN
   FOREACH t IN ARRAY tbls LOOP
@@ -6462,11 +6782,13 @@ DELETE FROM irrigation_applications;
 DELETE FROM monitoring_pins;
 DELETE FROM pantry_weekly_purchases;
 DELETE FROM bitacora_production_cuts;
+DELETE FROM warehouse_movements;
 DELETE FROM payroll_employees;
 DELETE FROM suppliers;
 DELETE FROM sales_points;
 DELETE FROM sales_clients;
 DELETE FROM supply_items;
+DELETE FROM warehouse_assets;
 COMMIT;
 -- Si también deseas borrar las variedades de rosa (Catálogo POS), ejecuta:
 -- DELETE FROM app_products;
@@ -6521,6 +6843,8 @@ COMMIT;
       pantryWeeklyPurchases,
       monthlyBudgetConfig,
       bitacoraProductionCuts,
+      warehouseAssets,
+      warehouseMovements,
     };
     return JSON.stringify(backup, null, 2);
   };
@@ -6571,6 +6895,8 @@ COMMIT;
       if (data.pantryWeeklyPurchases) setPantryWeeklyPurchases(data.pantryWeeklyPurchases);
       if (data.monthlyBudgetConfig) setMonthlyBudgetConfig(normalizeMonthlyBudgetConfig(data.monthlyBudgetConfig));
       if (data.bitacoraProductionCuts) setBitacoraProductionCuts(data.bitacoraProductionCuts);
+      if (data.warehouseAssets) setWarehouseAssets(data.warehouseAssets);
+      if (data.warehouseMovements) setWarehouseMovements(data.warehouseMovements);
 
       setDemoDataCleared(false);
       addAuditLog('Restauración de Respaldo', 'Base de datos restaurada desde archivo JSON');
@@ -6714,6 +7040,12 @@ COMMIT;
         bitacoraProductionCuts,
         saveBitacoraProductionCut,
         deleteBitacoraProductionCut,
+        warehouseAssets,
+        warehouseMovements,
+        saveWarehouseAsset,
+        deleteWarehouseAsset,
+        addWarehouseMovement,
+        deleteWarehouseMovement,
         refreshFromSupabase,
         addModule,
         updateModule,

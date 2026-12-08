@@ -40,7 +40,7 @@ const fmtMoney = (n: number) =>
     maximumFractionDigits: 2,
   })}`;
 
-const CATEGORY_LABELS: Record<SupplierPaymentCategory, string> = {
+const BASE_CATEGORY_LABELS: Record<string, string> = {
   agroquimicos: 'Agroquímicos y Fitosanitarios',
   fertilizantes: 'Fertilizantes y Nutrición',
   empaques: 'Empaques, Cartón y Capuchones',
@@ -49,6 +49,26 @@ const CATEGORY_LABELS: Record<SupplierPaymentCategory, string> = {
   renta: 'Renta / Arrendamiento',
   mantenimiento: 'Mantenimiento y Refacciones',
   otros: 'Otros Proveedores',
+};
+
+const BASE_BUDGET_CORE_KEYS = new Set([
+  'mano_obra',
+  'insumos_agricolas',
+  'materiales_empaque',
+  'gastos_directos_despensa',
+  'gastos_indirectos',
+  'herramienta',
+]);
+
+const slugifyCustomCategory = (raw: string): string => {
+  const base = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 36);
+  return `partida_${base || 'custom'}_${Date.now().toString(36).slice(-4)}`;
 };
 
 const METHOD_LABELS: Record<SupplierPaymentMethod, string> = {
@@ -68,6 +88,8 @@ export const SuppliersView: React.FC = () => {
     supplierPayments,
     saveSupplierPayment,
     deleteSupplierPayment,
+    monthlyBudgetConfig,
+    saveMonthlyBudgetConfig,
   } = useGreenhouse();
 
   const [subTab, setSubTab] = useState<SubTab>('directorio');
@@ -115,6 +137,62 @@ export const SuppliersView: React.FC = () => {
   const [selectedStatementSupplierId, setSelectedStatementSupplierId] = useState<string>(
     suppliers[0]?.id || ''
   );
+
+  // Inline custom category creation
+  const [creatingCatTarget, setCreatingCatTarget] = useState<'supplier' | 'payment' | null>(null);
+  const [newCategoryName, setNewCategoryName] = useState('');
+
+  const categoryLabelsMap = useMemo(() => {
+    const map: Record<string, string> = { ...BASE_CATEGORY_LABELS };
+    (monthlyBudgetConfig?.categories || []).forEach((c) => {
+      if (!BASE_BUDGET_CORE_KEYS.has(c.key) && !map[c.key]) {
+        map[c.key] = c.label;
+      }
+    });
+    suppliers.forEach((s) => {
+      if (s.category && !map[s.category]) {
+        map[s.category] = s.category.replace(/^partida_/, '').replace(/_/g, ' ');
+      }
+    });
+    supplierPayments.forEach((p) => {
+      if (p.category && !map[p.category]) {
+        map[p.category] = p.category.replace(/^partida_/, '').replace(/_/g, ' ');
+      }
+    });
+    return map;
+  }, [monthlyBudgetConfig, suppliers, supplierPayments]);
+
+  const getCategoryLabel = (key: string) =>
+    categoryLabelsMap[key] || key.replace(/^partida_/, '').replace(/_/g, ' ');
+
+  const handleAddInlineCategory = async (target: 'supplier' | 'payment') => {
+    const clean = newCategoryName.trim();
+    if (!clean) return;
+    const key = slugifyCustomCategory(clean);
+    const nextConfig = {
+      ...monthlyBudgetConfig,
+      categories: [
+        ...(monthlyBudgetConfig?.categories || []),
+        {
+          key,
+          label: clean,
+          description: 'Partida creada desde Proveedores y vinculada a Control de Costos',
+          monthlyBudget: 0,
+          manualExtraSpent: 0,
+          isCustom: true,
+        },
+      ],
+    };
+    await saveMonthlyBudgetConfig(nextConfig);
+    if (target === 'supplier') {
+      setSupCategory(key);
+    } else {
+      setPayCategory(key);
+    }
+    setNewCategoryName('');
+    setCreatingCatTarget(null);
+    showToast('ok', `Nueva partida "${clean}" agregada y vinculada a Control de Costos.`);
+  };
 
   const showToast = (type: 'ok' | 'err', text: string) => {
     setFeedback({ type, text });
@@ -606,7 +684,7 @@ export const SuppliersView: React.FC = () => {
               className="px-3 py-1.5 text-xs bg-white border border-neutral-300 rounded-lg focus:outline-none focus:border-[#5C1125]"
             >
               <option value="ALL">Todas las categorías</option>
-              {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
+              {Object.entries(categoryLabelsMap).map(([k, label]) => (
                 <option key={k} value={k}>
                   {label}
                 </option>
@@ -664,20 +742,49 @@ export const SuppliersView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-neutral-600 mb-1">
-                    Categoría Principal
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-semibold text-neutral-600">
+                      Categoría / Partida
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCreatingCatTarget((prev) => (prev === 'supplier' ? null : 'supplier'))
+                      }
+                      className="text-[10px] font-bold text-[#5C1125] hover:underline cursor-pointer"
+                    >
+                      + Nueva partida
+                    </button>
+                  </div>
                   <select
                     value={supCategory}
                     onChange={(e) => setSupCategory(e.target.value as SupplierPaymentCategory)}
                     className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg focus:outline-none focus:border-[#5C1125] bg-white"
                   >
-                    {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
+                    {Object.entries(categoryLabelsMap).map(([k, label]) => (
                       <option key={k} value={k}>
                         {label}
                       </option>
                     ))}
                   </select>
+                  {creatingCatTarget === 'supplier' && (
+                    <div className="mt-1.5 flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        placeholder="Ej. Seguridad, Seguros..."
+                        className="flex-1 px-2.5 py-1.5 text-xs border border-[#C3A25D] rounded-lg bg-[#FAF8F5]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAddInlineCategory('supplier')}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#535B28] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Crear
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-neutral-600 mb-1">
@@ -844,7 +951,7 @@ export const SuppliersView: React.FC = () => {
                             )}
                           </div>
                           <div className="text-[11px] text-neutral-500 mt-0.5">
-                            {CATEGORY_LABELS[supplier.category]} · Crédito {supplier.creditDays}d
+                            {getCategoryLabel(supplier.category)} · Crédito {supplier.creditDays}d
                             {supplier.rfc ? ` · RFC ${supplier.rfc}` : ''}
                           </div>
                         </td>
@@ -1018,20 +1125,49 @@ export const SuppliersView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-neutral-600 mb-1">
-                  Categoría
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-semibold text-neutral-600">
+                    Categoría / Partida de Gasto
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCreatingCatTarget((prev) => (prev === 'payment' ? null : 'payment'))
+                    }
+                    className="text-[10px] font-bold text-[#5C1125] hover:underline cursor-pointer"
+                  >
+                    + Nueva partida
+                  </button>
+                </div>
                 <select
                   value={payCategory}
                   onChange={(e) => setPayCategory(e.target.value as SupplierPaymentCategory)}
                   className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg focus:outline-none focus:border-[#5C1125] bg-white"
                 >
-                  {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
+                  {Object.entries(categoryLabelsMap).map(([k, label]) => (
                     <option key={k} value={k}>
                       {label}
                     </option>
                   ))}
                 </select>
+                {creatingCatTarget === 'payment' && (
+                  <div className="mt-1.5 flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      placeholder="Ej. Seguridad, Certificación..."
+                      className="flex-1 px-2.5 py-1.5 text-xs border border-[#C3A25D] rounded-lg bg-[#FAF8F5]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddInlineCategory('payment')}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#535B28] text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Crear
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="sm:col-span-2">
@@ -1191,6 +1327,9 @@ export const SuppliersView: React.FC = () => {
                           </td>
                           <td className="py-3 px-3 text-neutral-700 max-w-xs">
                             <div>{p.concept}</div>
+                            <div className="text-[10px] font-semibold text-[#8a6d2b]">
+                              {getCategoryLabel(p.category)}
+                            </div>
                             {p.notes && (
                               <div className="text-[11px] text-neutral-500 truncate">{p.notes}</div>
                             )}

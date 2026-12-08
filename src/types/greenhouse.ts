@@ -30,6 +30,7 @@ export type AppModuleId =
   | 'admin_productos'
   | 'admin_lista_precios'
   | 'admin_despensa'
+  | 'admin_almacen_general'
   | 'resumen_ventas';
 
 export interface AppModuleDefinition {
@@ -45,6 +46,7 @@ export const APP_MODULES_CONFIG: AppModuleDefinition[] = [
   { id: 'produccion_dia', label: 'Producción e Inventario', shortLabel: 'Producción', group: 'operacion' },
   { id: 'bitacora', label: 'Bitácora (Labores, Foliares, Riego, Monitoreo)', shortLabel: 'Bitácora', group: 'operacion' },
   { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares (General y Parchoneo)', shortLabel: 'Foliares', group: 'operacion' },
+  { id: 'admin_almacen_general', label: 'Almacén General (Equipos, Herramientas y Materiales)', shortLabel: 'Almacén General', group: 'administracion' },
   { id: 'admin_panel', label: 'Panel Admin y Usuarios', shortLabel: 'Panel Admin', group: 'administracion' },
   { id: 'admin_pagos', label: 'Pago de Nómina', shortLabel: 'Nómina', group: 'administracion' },
   { id: 'admin_incidencias', label: 'Préstamos, Descuentos y Comisiones', shortLabel: 'Préstamos y Desc.', group: 'administracion' },
@@ -76,6 +78,7 @@ export const ROLE_POS_ONLY_MODULES: AppModuleId[] = [...ROLE_POS_MODULES];
 export const ROLE_BITACORA_MODULES: AppModuleId[] = [
   'bitacora',
   'aplicaciones_foliares',
+  'admin_almacen_general',
 ];
 
 export const DEFAULT_PRODUCTION_MODULES: AppModuleId[] = [
@@ -107,7 +110,12 @@ export const getUserRoleDisplayInfo = (
   const effectiveMods = mods.length > 0 ? mods : DEFAULT_PRODUCTION_MODULES;
   const isOnlyBitacora =
     effectiveMods.length > 0 &&
-    effectiveMods.every((m) => m === 'bitacora' || m === 'aplicaciones_foliares');
+    effectiveMods.every(
+      (m) =>
+        m === 'bitacora' ||
+        m === 'aplicaciones_foliares' ||
+        m === 'admin_almacen_general'
+    );
   if (isOnlyBitacora) {
     return { roleId: 'bitacora', label: 'Rol Bitácora', shortLabel: 'Bitácora' };
   }
@@ -547,7 +555,8 @@ export type SupplierPaymentCategory =
   | 'servicios'
   | 'renta'
   | 'mantenimiento'
-  | 'otros';
+  | 'otros'
+  | (string & {});
 
 export type SupplierPaymentMethod = 'efectivo' | 'transferencia' | 'cheque' | 'tarjeta';
 export type SupplierPaymentStatus = 'pagado' | 'pendiente' | 'parcial';
@@ -1468,7 +1477,8 @@ export type MonthlyBudgetCategoryKey =
   | 'materiales_empaque'
   | 'gastos_directos_despensa'
   | 'gastos_indirectos'
-  | 'herramienta';
+  | 'herramienta'
+  | (string & {});
 
 export interface MonthlyBudgetCategoryItem {
   key: MonthlyBudgetCategoryKey;
@@ -1478,6 +1488,7 @@ export interface MonthlyBudgetCategoryItem {
   isAnnual?: boolean; // Si es presupuesto anual (ej. Herramienta $80,000/año ÷ 12 = $6,666.67/mes)
   annualBudget?: number; // Monto anual antes de prorratear entre 12 meses
   manualExtraSpent?: number; // Gasto adicional capturado manualmente en el mes (ej. luz, internet, herramienta no capturada en proveedores)
+  isCustom?: boolean; // Partida personalizada agregada por el administrador
 }
 
 export interface MonthlyBudgetConfig {
@@ -1522,6 +1533,65 @@ export interface BitacoraProductionCut {
   createdAt: string;
   updatedAt?: string;
 }
+
+// ==================== ALMACÉN GENERAL (EQUIPOS, HERRAMIENTAS Y MATERIALES) ====================
+
+export type WarehouseAssetCategory =
+  | 'equipo_maquinaria'
+  | 'herramienta'
+  | 'material_trabajo'
+  | 'epp'
+  | 'refacciones'
+  | 'otros';
+
+export type WarehouseAssetCondition = 'operativo' | 'mantenimiento' | 'danado';
+
+export interface WarehouseAsset {
+  id: string;
+  code: string;
+  name: string;
+  category: WarehouseAssetCategory;
+  unit: string; // pza, juego, rollo, metro, caja, kg, L, par
+  location: string; // Bodega Central, Santa Cruz, Saúl, Tlapizaco
+  condition: WarehouseAssetCondition;
+  stock: number;
+  minStock: number;
+  unitCost: number;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type WarehouseMovementType = 'entrada' | 'salida';
+
+export type WarehouseMovementReason =
+  | 'compra_reposicion'
+  | 'devolucion_trabajador'
+  | 'ajuste_entrada'
+  | 'entrega_trabajador'
+  | 'asignacion_modulo'
+  | 'consumo_material'
+  | 'baja_dano'
+  | 'ajuste_salida';
+
+export interface WarehouseMovement {
+  id: string;
+  movementDate: string; // YYYY-MM-DD
+  assetId: string;
+  assetName: string;
+  assetUnit: string;
+  movementType: WarehouseMovementType;
+  reason: WarehouseMovementReason;
+  quantity: number;
+  unitCostSnapshot?: number;
+  responsibleName: string;
+  unitLocation?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
 
 
 

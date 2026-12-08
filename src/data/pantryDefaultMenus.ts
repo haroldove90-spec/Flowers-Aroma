@@ -828,17 +828,17 @@ export function normalizeMonthlyBudgetConfig(cfg: MonthlyBudgetConfig): MonthlyB
   return {
     ...cfg,
     categories: cfg.categories.map((cat) => {
+      if (cat.isAnnual) {
+        const annual = Number(cat.annualBudget ?? cat.monthlyBudget * 12);
+        const monthly = Math.round((annual / 12) * 100) / 100;
+        return {
+          ...cat,
+          isAnnual: true,
+          annualBudget: Math.round(annual * 100) / 100,
+          monthlyBudget: monthly,
+        };
+      }
       if (cat.key === 'herramienta') {
-        if (cat.isAnnual) {
-          const annual = Number(cat.annualBudget ?? cat.monthlyBudget * 12);
-          const monthly = Math.round((annual / 12) * 100) / 100;
-          return {
-            ...cat,
-            isAnnual: true,
-            annualBudget: Math.round(annual * 100) / 100,
-            monthlyBudget: monthly,
-          };
-        }
         // Migrate legacy flat $80,000 monthly value to annual $80,000 ÷ 12 = $6,666.67/mes
         if (Math.abs(Number(cat.monthlyBudget || 0) - 80000) < 0.01) {
           return {

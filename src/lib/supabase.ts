@@ -47,6 +47,8 @@ import {
   PantryWeeklyPurchase,
   MonthlyBudgetConfig,
   BitacoraProductionCut,
+  WarehouseAsset,
+  WarehouseMovement,
   PantryCategory,
   PantryRoundingMode,
 } from '../types/greenhouse';
@@ -145,6 +147,8 @@ export async function testSupabaseConnection(
       client.from('pantry_weekly_purchases').select('id').limit(1),
       client.from('monthly_budget_configs').select('id').limit(1),
       client.from('bitacora_production_cuts').select('id').limit(1),
+      client.from('warehouse_assets').select('id').limit(1),
+      client.from('warehouse_movements').select('id').limit(1),
     ]);
     const error = checks.find((c) => c.error)?.error;
     if (!error) {
@@ -1867,6 +1871,75 @@ export const mapBitacoraProductionCutFromDb = (r: any): BitacoraProductionCut =>
   updatedAt: r.updated_at || undefined,
 });
 
+export const mapWarehouseAssetToDb = (a: WarehouseAsset) => ({
+  id: a.id,
+  code: a.code || '',
+  name: a.name || '',
+  category: a.category || 'herramienta',
+  unit: a.unit || 'pza',
+  location: a.location || 'Bodega Central',
+  condition: a.condition || 'operativo',
+  stock: Number(a.stock || 0),
+  min_stock: Number(a.minStock || 0),
+  unit_cost: Number(a.unitCost || 0),
+  notes: a.notes || '',
+  active: a.active !== false,
+  created_at: a.createdAt || '',
+  updated_at: new Date().toISOString(),
+});
+
+export const mapWarehouseAssetFromDb = (r: any): WarehouseAsset => ({
+  id: String(r.id),
+  code: r.code || '',
+  name: r.name || '',
+  category: r.category || 'herramienta',
+  unit: r.unit || 'pza',
+  location: r.location || 'Bodega Central',
+  condition:
+    r.condition === 'mantenimiento' || r.condition === 'danado' ? r.condition : 'operativo',
+  stock: Number(r.stock || 0),
+  minStock: Number(r.min_stock || 0),
+  unitCost: Number(r.unit_cost || 0),
+  notes: r.notes || undefined,
+  active: r.active !== false,
+  createdAt: r.created_at || '',
+  updatedAt: r.updated_at || undefined,
+});
+
+export const mapWarehouseMovementToDb = (m: WarehouseMovement) => ({
+  id: m.id,
+  movement_date: m.movementDate,
+  asset_id: m.assetId,
+  asset_name: m.assetName || '',
+  asset_unit: m.assetUnit || 'pza',
+  movement_type: m.movementType === 'entrada' ? 'entrada' : 'salida',
+  reason: m.reason || 'entrega_trabajador',
+  quantity: Number(m.quantity || 0),
+  unit_cost_snapshot: Number(m.unitCostSnapshot || 0),
+  responsible_name: m.responsibleName || '',
+  unit_location: m.unitLocation || '',
+  notes: m.notes || '',
+  created_by: m.createdBy || '',
+  created_at: m.createdAt || '',
+});
+
+export const mapWarehouseMovementFromDb = (r: any): WarehouseMovement => ({
+  id: String(r.id),
+  movementDate: r.movement_date || '',
+  assetId: r.asset_id || '',
+  assetName: r.asset_name || '',
+  assetUnit: r.asset_unit || 'pza',
+  movementType: r.movement_type === 'entrada' ? 'entrada' : 'salida',
+  reason: r.reason || 'entrega_trabajador',
+  quantity: Number(r.quantity || 0),
+  unitCostSnapshot: Number(r.unit_cost_snapshot || 0),
+  responsibleName: r.responsible_name || '',
+  unitLocation: r.unit_location || undefined,
+  notes: r.notes || undefined,
+  createdBy: r.created_by || undefined,
+  createdAt: r.created_at || '',
+});
+
 // ---------- Sync Helpers ----------
 
 export async function upsertRowsToSupabase(
@@ -2112,6 +2185,8 @@ export interface RemoteSnapshot {
   pantryWeeklyPurchases?: PantryWeeklyPurchase[];
   monthlyBudgetConfigs?: MonthlyBudgetConfig[];
   bitacoraProductionCuts?: BitacoraProductionCut[];
+  warehouseAssets?: WarehouseAsset[];
+  warehouseMovements?: WarehouseMovement[];
   modules?: GreenhouseModule[];
   tasks?: CulturalTask[];
   irrigation?: IrrigationLog[];
@@ -2163,6 +2238,8 @@ export async function fetchAllFromSupabase(
     pantryPurchasesRes,
     budgetRes,
     bitProdRes,
+    whAssetsRes,
+    whMovsRes,
   ] = await Promise.all([
     client.from('app_users').select('*'),
     client.from('app_products').select('*').order('sort_order', { ascending: true }),
@@ -2228,6 +2305,15 @@ export async function fetchAllFromSupabase(
       .from('bitacora_production_cuts')
       .select('*')
       .order('cut_date', { ascending: false }),
+    client
+      .from('warehouse_assets')
+      .select('*')
+      .order('name', { ascending: true }),
+    client
+      .from('warehouse_movements')
+      .select('*')
+      .order('movement_date', { ascending: false })
+      .order('created_at', { ascending: false }),
   ]);
 
   const isMissingTable = (err: any) =>
@@ -2266,6 +2352,8 @@ export async function fetchAllFromSupabase(
     pantryPurchasesRes,
     budgetRes,
     bitProdRes,
+    whAssetsRes,
+    whMovsRes,
   ];
 
   const mappedBase = {
@@ -2327,6 +2415,14 @@ export async function fetchAllFromSupabase(
     bitacoraProductionCuts:
       !bitProdRes.error && bitProdRes.data
         ? bitProdRes.data.map(mapBitacoraProductionCutFromDb)
+        : undefined,
+    warehouseAssets:
+      !whAssetsRes.error && whAssetsRes.data
+        ? whAssetsRes.data.map(mapWarehouseAssetFromDb)
+        : undefined,
+    warehouseMovements:
+      !whMovsRes.error && whMovsRes.data
+        ? whMovsRes.data.map(mapWarehouseMovementFromDb)
         : undefined,
   };
 
@@ -2437,6 +2533,8 @@ export interface LocalStateSnapshot {
   pantryWeeklyPurchases: PantryWeeklyPurchase[];
   monthlyBudgetConfigs: MonthlyBudgetConfig[];
   bitacoraProductionCuts: BitacoraProductionCut[];
+  warehouseAssets: WarehouseAsset[];
+  warehouseMovements: WarehouseMovement[];
   modules: GreenhouseModule[];
   tasks: CulturalTask[];
   irrigation: IrrigationLog[];
@@ -2489,6 +2587,8 @@ export async function pushAllLocalToSupabase(
     { table: 'pantry_weekly_purchases', rows: state.pantryWeeklyPurchases.map(mapPantryWeeklyPurchaseToDb) },
     { table: 'monthly_budget_configs', rows: state.monthlyBudgetConfigs.map(mapMonthlyBudgetConfigToDb) },
     { table: 'bitacora_production_cuts', rows: state.bitacoraProductionCuts.map(mapBitacoraProductionCutToDb) },
+    { table: 'warehouse_assets', rows: state.warehouseAssets.map(mapWarehouseAssetToDb) },
+    { table: 'warehouse_movements', rows: state.warehouseMovements.map(mapWarehouseMovementToDb) },
   ];
 
   const batches = onlyAromaFlowers

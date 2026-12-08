@@ -12,7 +12,10 @@ import {
 import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { getUserRoleDisplayInfo, hasFullAccess } from '../../types/greenhouse';
-import { exportClientUpdateGuidePdf } from '../../utils/exportReports';
+import {
+  exportClientUpdateGuidePdf,
+  exportAdminNewModulesGuidePdf,
+} from '../../utils/exportReports';
 import { MANUAL_CHAPTERS, MANUAL_FAQS, MANUAL_META, ManualChapter } from './manualData';
 import { generateUserManualPdf } from './manualPdfGenerator';
 
@@ -197,6 +200,18 @@ export const UserManualView: React.FC = () => {
                   >
                     <Download className="w-4 h-4 text-[#C3A25D]" />
                     <span>{isExportingPdf ? 'Generando PDF...' : 'Descargar PDF Completo'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      exportAdminNewModulesGuidePdf();
+                      setExportFeedback('Guía de Gastos, Almacén General y Producción Global (PDF) descargada.');
+                      window.setTimeout(() => setExportFeedback(null), 5000);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#535B28] hover:bg-[#3f461e] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#C3A25D]" />
+                    <span>Guía Gastos, Almacén y Producción (PDF)</span>
                   </button>
                   <button
                     type="button"

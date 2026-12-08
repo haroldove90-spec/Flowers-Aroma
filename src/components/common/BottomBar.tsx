@@ -24,6 +24,7 @@ import {
   ClipboardList,
   SprayCan,
   Store,
+  Wrench,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { getUserRoleDisplayInfo, UserRole } from '../../types/greenhouse';
@@ -69,6 +70,7 @@ export const BottomBar: React.FC = () => {
         ...(roleInfo.roleId === 'bitacora'
           ? []
           : [{ id: 'aplicaciones_foliares', label: 'Foliares', icon: SprayCan }]),
+        { id: 'admin_almacen_general', label: 'Almacén', icon: Wrench },
         { id: 'admin_insumos', label: 'Insumos', icon: Sprout },
         { id: 'admin_pagos', label: 'Nómina', icon: Wallet },
         { id: 'admin_proveedores', label: 'Provee.', icon: Building2 },
@@ -111,6 +113,7 @@ export const BottomBar: React.FC = () => {
       case 'bitacora':
         return [
           { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
+          { id: 'admin_almacen_general', label: 'Almacén', icon: Wrench },
           { id: 'mi_perfil', label: 'Perfil', icon: UserCog },
           ...(isFullAdmin
             ? [{ id: 'admin_panel', label: 'Admin', icon: ShieldCheck, switchRole: 'admin' as UserRole }]

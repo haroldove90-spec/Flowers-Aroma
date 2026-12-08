@@ -187,11 +187,47 @@ export const DailyProductionView: React.FC = () => {
     [appUsers]
   );
 
+  const GLOBAL_PRODUCER = {
+    id: 'PRODUCCION_GLOBAL',
+    fullName: 'PRODUCCIÓN GLOBAL',
+    username: 'corte_global',
+    badge: 'Corte Global',
+  };
+
+  const [captureMode, setCaptureMode] = useState<'global' | 'por_trabajador'>(() => {
+    try {
+      const saved = localStorage.getItem('aroma_production_capture_mode');
+      return saved === 'por_trabajador' ? 'por_trabajador' : 'global';
+    } catch {
+      return 'global';
+    }
+  });
+  const isGlobalMode = captureMode === 'global';
+
+  const handleToggleCaptureMode = () => {
+    const next = isGlobalMode ? 'por_trabajador' : 'global';
+    setCaptureMode(next);
+    try {
+      localStorage.setItem('aroma_production_capture_mode', next);
+    } catch {
+      // ignore storage quota errors
+    }
+    if (next === 'global' && (adminTab === 'consolidado' || adminTab === 'empleados')) {
+      setAdminTab('inventario');
+    }
+    showToast(
+      next === 'global'
+        ? 'Modo Corte Global activado. Pestañas por productor ocultas temporalmente sin eliminar datos.'
+        : 'Modo Por Trabajador reactivado. Se muestran nuevamente Consolidado del Día y Desglose por Productor.'
+    );
+  };
+
   const [targetEmployeeId, setTargetEmployeeId] = useState<string>(
     () => currentUser?.id || producerOptions[0]?.id || ''
   );
 
   const effectiveEmployee = useMemo(() => {
+    if (isGlobalMode) return GLOBAL_PRODUCER;
     const found = producerOptions.find((p) => p.id === targetEmployeeId);
     if (found) return found;
     if (currentUser) {
@@ -203,7 +239,7 @@ export const DailyProductionView: React.FC = () => {
       };
     }
     return producerOptions[0] || null;
-  }, [producerOptions, targetEmployeeId, currentUser]);
+  }, [isGlobalMode, producerOptions, targetEmployeeId, currentUser]);
 
   // Current selected producer entry for selectedDate
   const existingEntryForSelection = useMemo(() => {
@@ -608,7 +644,9 @@ export const DailyProductionView: React.FC = () => {
               Inventario General Único de Flores y Paquetes
             </h2>
             <p className="text-[11px] text-stone-500">
-              Toda la producción de todos los recolectores suma aquí y cada carga de camioneta o venta directa descuenta en automático.
+              {isGlobalMode
+                ? 'Toda la producción capturada por corte suma aquí y cada carga de camioneta o venta directa descuenta en automático.'
+                : 'Toda la producción de todos los recolectores suma aquí y cada carga de camioneta o venta directa descuenta en automático.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -644,7 +682,7 @@ export const DailyProductionView: React.FC = () => {
                 <th className="py-3 px-4 font-bold text-right bg-[#000000] text-[#C3A25D]">
                   STOCK DISP.
                 </th>
-                <th className="py-3 px-4 font-bold">Aporte por Productor</th>
+                {!isGlobalMode && <th className="py-3 px-4 font-bold">Aporte por Productor</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
@@ -686,22 +724,24 @@ export const DailyProductionView: React.FC = () => {
                   >
                     {r.availableTotal}
                   </td>
-                  <td className="py-2.5 px-4 text-[11px] text-stone-600">
-                    {Object.keys(r.byProducer).length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {Object.entries(r.byProducer).map(([prod, qty]) => (
-                          <span
-                            key={prod}
-                            className="px-2 py-0.5 rounded bg-[#f7f8f2] border border-[#dce4bf] text-[#535B28] font-bold"
-                          >
-                            {prod}: {qty}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-stone-400">—</span>
-                    )}
-                  </td>
+                  {!isGlobalMode && (
+                    <td className="py-2.5 px-4 text-[11px] text-stone-600">
+                      {Object.keys(r.byProducer).length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {Object.entries(r.byProducer).map(([prod, qty]) => (
+                            <span
+                              key={prod}
+                              className="px-2 py-0.5 rounded bg-[#f7f8f2] border border-[#dce4bf] text-[#535B28] font-bold"
+                            >
+                              {prod}: {qty}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-stone-400">—</span>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -716,7 +756,9 @@ export const DailyProductionView: React.FC = () => {
                 <td className="py-3 px-4 text-right text-base text-[#C3A25D] bg-[#5C1125]">
                   {invTotals.available}
                 </td>
-                <td className="py-3 px-4 text-[11px] text-stone-300">Stock en tiempo real</td>
+                {!isGlobalMode && (
+                  <td className="py-3 px-4 text-[11px] text-stone-300">Stock en tiempo real</td>
+                )}
               </tr>
             </tfoot>
           </table>
@@ -730,64 +772,66 @@ export const DailyProductionView: React.FC = () => {
     <form onSubmit={handleSaveCapture} className="space-y-5">
       {/* Form Controls Bar */}
       <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-4 sm:p-5 space-y-4">
-        {/* Producer / Collector Quick Checklist (no need to log out or change profile) */}
-        <div>
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-[#5C1125] mb-2">
-            Selecciona Productor / Recolector (sin cerrar sesión ni cambiar perfil)
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-            {producerOptions.map((prod) => {
-              const isSelected = effectiveEmployee?.id === prod.id;
-              const alreadySavedToday = entriesForSelectedDate.some(
-                (e) =>
-                  e.employeeUserId === prod.id ||
-                  e.employeeUsername.toLowerCase() === prod.username.toLowerCase() ||
-                  e.employeeName.trim().toLowerCase() === prod.fullName.trim().toLowerCase()
-              );
-              return (
-                <button
-                  key={prod.id}
-                  type="button"
-                  onClick={() => setTargetEmployeeId(prod.id)}
-                  className={`text-left px-3 py-2 rounded-xl border transition cursor-pointer flex items-center gap-2 ${
-                    isSelected
-                      ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-sm'
-                      : alreadySavedToday
-                      ? 'bg-[#f7f8f2] text-[#535B28] border-[#dce4bf] hover:border-[#535B28]'
-                      : 'bg-[#FAF8F5] text-stone-700 border-stone-200 hover:border-[#C3A25D]'
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 text-[10px] font-black ${
+        {/* Producer / Collector Quick Checklist (hidden in Corte Global mode, preserved for future reactivation) */}
+        {!isGlobalMode && (
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#5C1125] mb-2">
+              Selecciona Productor / Recolector (sin cerrar sesión ni cambiar perfil)
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+              {producerOptions.map((prod) => {
+                const isSelected = effectiveEmployee?.id === prod.id;
+                const alreadySavedToday = entriesForSelectedDate.some(
+                  (e) =>
+                    e.employeeUserId === prod.id ||
+                    e.employeeUsername.toLowerCase() === prod.username.toLowerCase() ||
+                    e.employeeName.trim().toLowerCase() === prod.fullName.trim().toLowerCase()
+                );
+                return (
+                  <button
+                    key={prod.id}
+                    type="button"
+                    onClick={() => setTargetEmployeeId(prod.id)}
+                    className={`text-left px-3 py-2 rounded-xl border transition cursor-pointer flex items-center gap-2 ${
                       isSelected
-                        ? 'bg-[#C3A25D] border-[#C3A25D] text-[#000000]'
+                        ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-sm'
                         : alreadySavedToday
-                        ? 'bg-[#535B28] border-[#535B28] text-white'
-                        : 'border-stone-400 bg-white'
+                        ? 'bg-[#f7f8f2] text-[#535B28] border-[#dce4bf] hover:border-[#535B28]'
+                        : 'bg-[#FAF8F5] text-stone-700 border-stone-200 hover:border-[#C3A25D]'
                     }`}
                   >
-                    {isSelected || alreadySavedToday ? '✓' : ''}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold truncate">{prod.fullName}</p>
-                    <p
-                      className={`text-[10px] truncate ${
-                        isSelected ? 'text-[#e7d4a5]' : 'text-stone-500'
+                    <span
+                      className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 text-[10px] font-black ${
+                        isSelected
+                          ? 'bg-[#C3A25D] border-[#C3A25D] text-[#000000]'
+                          : alreadySavedToday
+                          ? 'bg-[#535B28] border-[#535B28] text-white'
+                          : 'border-stone-400 bg-white'
                       }`}
                     >
-                      {alreadySavedToday ? 'Capturado hoy' : prod.badge}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
+                      {isSelected || alreadySavedToday ? '✓' : ''}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold truncate">{prod.fullName}</p>
+                      <p
+                        className={`text-[10px] truncate ${
+                          isSelected ? 'text-[#e7d4a5]' : 'text-stone-500'
+                        }`}
+                      >
+                        {alreadySavedToday ? 'Capturado hoy' : prod.badge}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#535B28] mb-1">
-              Fecha de Producción
+              {isGlobalMode ? 'Fecha del Corte' : 'Fecha de Producción'}
             </label>
             <div className="relative">
               <Calendar className="w-4 h-4 text-[#5C1125] absolute left-3 top-2.5" />
@@ -802,11 +846,15 @@ export const DailyProductionView: React.FC = () => {
 
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#535B28] mb-1">
-              Productor Seleccionado
+              {isGlobalMode ? 'Modalidad de Registro' : 'Productor Seleccionado'}
             </label>
             <div className="px-3 py-2 border border-[#5C1125]/30 bg-[#fbf2f4] rounded-xl text-xs sm:text-sm font-extrabold text-[#5C1125] flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-[#535B28]" />
-              <span className="truncate">{effectiveEmployee?.fullName || 'Selecciona arriba'}</span>
+              <span className="truncate">
+                {isGlobalMode
+                  ? 'PRODUCCIÓN GLOBAL (Corte)'
+                  : effectiveEmployee?.fullName || 'Selecciona arriba'}
+              </span>
             </div>
           </div>
 
@@ -982,7 +1030,11 @@ export const DailyProductionView: React.FC = () => {
               {isSavingCapture
                 ? 'Guardando en Supabase...'
                 : existingEntryForSelection
-                ? 'Actualizar Producción del Día'
+                ? isGlobalMode
+                  ? 'Actualizar Producción del Corte'
+                  : 'Actualizar Producción del Día'
+                : isGlobalMode
+                ? 'Guardar Producción del Corte'
                 : 'Guardar Producción del Día'}
             </span>
           </button>
@@ -1021,7 +1073,9 @@ export const DailyProductionView: React.FC = () => {
                 Producción del Día e Inventario General
               </h1>
               <p className="text-xs sm:text-sm text-[#d6be83] mt-0.5">
-                {isAdminView
+                {isGlobalMode
+                  ? 'Modalidad Corte Global: captura un solo registro general por corte que alimenta al Inventario General, POS y Costo por Tallo.'
+                  : isAdminView
                   ? 'Registra producción por recolector, consulta el Inventario General Único y edita o exporta cualquier planilla.'
                   : 'Registra la producción diaria seleccionando al recolector (sin cerrar sesión) y consulta el Inventario General.'}
               </p>
@@ -1031,6 +1085,15 @@ export const DailyProductionView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             {isAdminView && (
               <>
+                <button
+                  type="button"
+                  onClick={handleToggleCaptureMode}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-[#C3A25D]/60 transition cursor-pointer shadow-sm"
+                  title="Alternar entre captura global por corte y captura desglosada por trabajador sin borrar datos"
+                >
+                  <Layers className="w-3.5 h-3.5 text-[#C3A25D]" />
+                  <span>{isGlobalMode ? 'Modo: Corte Global' : 'Modo: Por Trabajador'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleExportAllExcel}
@@ -1142,21 +1205,29 @@ export const DailyProductionView: React.FC = () => {
 
             <div className="p-4 rounded-2xl bg-white border border-stone-200 shadow-xs">
               <span className="text-[11px] font-bold text-stone-600 uppercase tracking-wider">
-                Empleados Sincronizados
+                {isGlobalMode ? 'Estado del Corte' : 'Empleados Sincronizados'}
               </span>
               <p className="mt-1 text-2xl sm:text-3xl font-black text-[#000000]">
-                {entriesForSelectedDate.length}
+                {isGlobalMode
+                  ? entriesForSelectedDate.length > 0
+                    ? 'Capturado'
+                    : 'Pendiente'
+                  : entriesForSelectedDate.length}
               </p>
               <span className="text-[10px] text-stone-500 truncate block">
-                {entriesForSelectedDate.length > 0
+                {isGlobalMode
+                  ? entriesForSelectedDate.length > 0
+                    ? `Corte ${selectedDate} sincronizado`
+                    : `Sin captura para ${selectedDate}`
+                  : entriesForSelectedDate.length > 0
                   ? entriesForSelectedDate.map((e) => e.employeeName).join(', ')
                   : 'Sin registros aún'}
               </span>
             </div>
           </div>
 
-          {/* Pending employees alert if any */}
-          {pendingEmployees.length > 0 && (
+          {/* Pending employees alert if any (only in Por Trabajador mode) */}
+          {!isGlobalMode && pendingEmployees.length > 0 && (
             <div className="px-4 py-3 rounded-xl bg-[#fbf7eb] border border-[#e7d4a5] text-[#7c5b16] text-xs flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1203,34 +1274,40 @@ export const DailyProductionView: React.FC = () => {
               }`}
             >
               <PlusCircle className="w-4 h-4 text-[#C3A25D]" />
-              <span>Capturar / Editar Planilla</span>
+              <span>
+                {isGlobalMode ? 'Capturar Producción del Corte' : 'Capturar / Editar Planilla'}
+              </span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setAdminTab('consolidado')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                adminTab === 'consolidado'
-                  ? 'bg-[#5C1125] text-white shadow-sm'
-                  : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
-              }`}
-            >
-              <Layers className="w-4 h-4 text-[#C3A25D]" />
-              <span>Consolidado del Día</span>
-            </button>
+            {!isGlobalMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAdminTab('consolidado')}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    adminTab === 'consolidado'
+                      ? 'bg-[#5C1125] text-white shadow-sm'
+                      : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
+                  }`}
+                >
+                  <Layers className="w-4 h-4 text-[#C3A25D]" />
+                  <span>Consolidado del Día</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setAdminTab('empleados')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                adminTab === 'empleados'
-                  ? 'bg-[#5C1125] text-white shadow-sm'
-                  : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
-              }`}
-            >
-              <Users className="w-4 h-4 text-[#C3A25D]" />
-              <span>Desglose por Productor ({entriesForSelectedDate.length})</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminTab('empleados')}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    adminTab === 'empleados'
+                      ? 'bg-[#5C1125] text-white shadow-sm'
+                      : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
+                  }`}
+                >
+                  <Users className="w-4 h-4 text-[#C3A25D]" />
+                  <span>Desglose por Productor ({entriesForSelectedDate.length})</span>
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -1242,7 +1319,11 @@ export const DailyProductionView: React.FC = () => {
               }`}
             >
               <ClipboardList className="w-4 h-4 text-[#C3A25D]" />
-              <span>Histórico ({dailyProductions.length})</span>
+              <span>
+                {isGlobalMode
+                  ? `Histórico de Cortes (${dailyProductions.length})`
+                  : `Histórico (${dailyProductions.length})`}
+              </span>
             </button>
           </div>
 
@@ -1566,24 +1647,26 @@ export const DailyProductionView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-[#535B28] mb-1">
-                      Filtrar Empleado
-                    </label>
-                    <select
-                      value={histEmployeeId}
-                      onChange={(e) => setHistEmployeeId(e.target.value)}
-                      className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs sm:text-sm font-bold text-[#000000] bg-white focus:ring-2 focus:ring-[#5C1125]"
-                    >
-                      <option value="ALL">Todos los empleados</option>
-                      {productionEmployees.map((emp) => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.fullName} (@{emp.username})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div className={`grid grid-cols-1 ${isGlobalMode ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-3`}>
+                  {!isGlobalMode && (
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-[#535B28] mb-1">
+                        Filtrar Empleado
+                      </label>
+                      <select
+                        value={histEmployeeId}
+                        onChange={(e) => setHistEmployeeId(e.target.value)}
+                        className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs sm:text-sm font-bold text-[#000000] bg-white focus:ring-2 focus:ring-[#5C1125]"
+                      >
+                        <option value="ALL">Todos los empleados</option>
+                        {productionEmployees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.fullName} (@{emp.username})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-[#535B28] mb-1">
@@ -1625,65 +1708,69 @@ export const DailyProductionView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Cumulative Totals by Employee Table */}
-              <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-stone-200 bg-[#FAF8F5]">
-                  <h3 className="text-sm font-extrabold text-[#000000]">
-                    Total Acumulado por Empleado ({histFilterLabel})
-                  </h3>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                    <thead>
-                      <tr className="bg-[#5C1125] text-white text-xs uppercase">
-                        <th className="py-3 px-4 font-bold">Empleado</th>
-                        <th className="py-3 px-3 font-bold text-center">Planillas</th>
-                        <th className="py-3 px-3 font-bold text-center">LAR</th>
-                        <th className="py-3 px-3 font-bold text-center">MED</th>
-                        <th className="py-3 px-3 font-bold text-center">CHI</th>
-                        <th className="py-3 px-3 font-bold text-center">Directo</th>
-                        <th className="py-3 px-4 font-bold text-right bg-[#000000] text-[#C3A25D]">
-                          Total Acumulado
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {historicalTotalsByEmployee.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} className="py-6 text-center text-stone-500 text-xs">
-                            Sin registros en el rango seleccionado.
-                          </td>
+              {/* Cumulative Totals by Employee Table (hidden in Global Mode, preserved for future reactivation) */}
+              {!isGlobalMode && (
+                <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-stone-200 bg-[#FAF8F5]">
+                    <h3 className="text-sm font-extrabold text-[#000000]">
+                      Total Acumulado por Empleado ({histFilterLabel})
+                    </h3>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="bg-[#5C1125] text-white text-xs uppercase">
+                          <th className="py-3 px-4 font-bold">Empleado</th>
+                          <th className="py-3 px-3 font-bold text-center">Planillas</th>
+                          <th className="py-3 px-3 font-bold text-center">LAR</th>
+                          <th className="py-3 px-3 font-bold text-center">MED</th>
+                          <th className="py-3 px-3 font-bold text-center">CHI</th>
+                          <th className="py-3 px-3 font-bold text-center">Directo</th>
+                          <th className="py-3 px-4 font-bold text-right bg-[#000000] text-[#C3A25D]">
+                            Total Acumulado
+                          </th>
                         </tr>
-                      ) : (
-                        historicalTotalsByEmployee.map((row) => (
-                          <tr key={row.employeeUserId} className="hover:bg-[#FAF8F5]">
-                            <td className="py-2.5 px-4 font-extrabold text-[#000000]">
-                              {row.employeeName}{' '}
-                              <span className="text-xs font-normal text-stone-500">
-                                (@{row.employeeUsername})
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 text-center font-semibold">{row.count}</td>
-                            <td className="py-2.5 px-3 text-center">{row.lar}</td>
-                            <td className="py-2.5 px-3 text-center">{row.med}</td>
-                            <td className="py-2.5 px-3 text-center">{row.chi}</td>
-                            <td className="py-2.5 px-3 text-center">{row.direct}</td>
-                            <td className="py-2.5 px-4 text-right font-black text-[#5C1125] bg-[#FAF8F5]">
-                              {row.total.toLocaleString()}
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {historicalTotalsByEmployee.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-6 text-center text-stone-500 text-xs">
+                              Sin registros en el rango seleccionado.
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                        ) : (
+                          historicalTotalsByEmployee.map((row) => (
+                            <tr key={row.employeeUserId} className="hover:bg-[#FAF8F5]">
+                              <td className="py-2.5 px-4 font-extrabold text-[#000000]">
+                                {row.employeeName}{' '}
+                                <span className="text-xs font-normal text-stone-500">
+                                  (@{row.employeeUsername})
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 text-center font-semibold">{row.count}</td>
+                              <td className="py-2.5 px-3 text-center">{row.lar}</td>
+                              <td className="py-2.5 px-3 text-center">{row.med}</td>
+                              <td className="py-2.5 px-3 text-center">{row.chi}</td>
+                              <td className="py-2.5 px-3 text-center">{row.direct}</td>
+                              <td className="py-2.5 px-4 text-right font-black text-[#5C1125] bg-[#FAF8F5]">
+                                {row.total.toLocaleString()}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Filtered Individual Records List with Direct Edit/Export/Delete */}
               <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-stone-200 bg-[#FAF8F5] flex items-center justify-between">
                   <h3 className="text-sm font-extrabold text-[#000000]">
-                    Planillas Individuales Encontradas ({historicalEntries.length})
+                    {isGlobalMode
+                      ? `Cortes Registrados (${historicalEntries.length})`
+                      : `Planillas Individuales Encontradas (${historicalEntries.length})`}
                   </h3>
                 </div>
                 {historicalEntries.length === 0 ? (
@@ -1721,6 +1808,14 @@ export const DailyProductionView: React.FC = () => {
                             type="button"
                             onClick={() => {
                               setSelectedDate(entry.productionDate);
+                              if (isGlobalMode && entry.employeeUserId !== 'PRODUCCION_GLOBAL') {
+                                setCaptureMode('por_trabajador');
+                                try {
+                                  localStorage.setItem('aroma_production_capture_mode', 'por_trabajador');
+                                } catch {
+                                  // ignore
+                                }
+                              }
                               setTargetEmployeeId(entry.employeeUserId);
                               setAdminTab('capturar');
                             }}

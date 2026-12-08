@@ -20,10 +20,12 @@ import {
   AlertCircle,
   Copy,
   Check,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
-import { MonthlyBudgetConfig } from '../../types/greenhouse';
+import { MonthlyBudgetCategoryItem, MonthlyBudgetConfig } from '../../types/greenhouse';
 import { PANTRY_AND_BUDGET_SQL } from './PantryPlannerView';
 import {
   CostAnalysisExportData,
@@ -45,6 +47,26 @@ const fmtMoney = (n: number, decimals = 2) =>
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })}`;
+
+const BASE_BUDGET_KEYS = new Set([
+  'mano_obra',
+  'insumos_agricolas',
+  'materiales_empaque',
+  'gastos_directos_despensa',
+  'gastos_indirectos',
+  'herramienta',
+]);
+
+const slugifyPartidaKey = (raw: string): string => {
+  const base = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 36);
+  return `partida_${base || 'custom'}_${Date.now().toString(36).slice(-4)}`;
+};
 
 export const CostControlView: React.FC = () => {
   const {
@@ -76,6 +98,15 @@ export const CostControlView: React.FC = () => {
   const [budgetNotice, setBudgetNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showBudgetSqlBanner, setShowBudgetSqlBanner] = useState<boolean>(false);
   const [copiedBudgetSql, setCopiedBudgetSql] = useState<boolean>(false);
+
+  // Add new custom expense partida state
+  const [showAddPartidaForm, setShowAddPartidaForm] = useState<boolean>(false);
+  const [newPartidaLabel, setNewPartidaLabel] = useState<string>('');
+  const [newPartidaDesc, setNewPartidaDesc] = useState<string>('');
+  const [newPartidaIsAnnual, setNewPartidaIsAnnual] = useState<boolean>(false);
+  const [newPartidaAmount, setNewPartidaAmount] = useState<string>('');
+  const [newPartidaExtra, setNewPartidaExtra] = useState<string>('');
+  const [confirmRemoveKey, setConfirmRemoveKey] = useState<string | null>(null);
 
   const stemsPerPackage = Math.max(1, parseIntPos(stemsPerPackageStr) || 24);
 
@@ -315,6 +346,18 @@ export const CostControlView: React.FC = () => {
       gastos_indirectos: round2(mSuppliersIndirect + mTrips + mPurchasesOtros),
       herramienta: mSuppliersMaint,
     };
+
+    // Sumar automáticamente pagos a proveedores capturados bajo cualquier partida personalizada
+    cfg.categories.forEach((cat) => {
+      if (!BASE_BUDGET_KEYS.has(cat.key)) {
+        const customSupSpent = round2(
+          supplierPayments
+            .filter((s) => inMonth(s.paymentDate) && s.category === cat.key)
+            .reduce((acc, s) => acc + Number(s.paidAmount || s.amount || 0), 0)
+        );
+        autoActualByKey[cat.key] = customSupSpent;
+      }
+    });
 
     const rows = cfg.categories.map((cat) => {
       const autoActual = autoActualByKey[cat.key] || 0;
@@ -590,6 +633,79 @@ export const CostControlView: React.FC = () => {
         : 'Presupuesto mensual guardado localmente.',
     });
     setTimeout(() => setBudgetNotice(null), 5000);
+  };
+
+  const handleCreateCustomPartida = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanLabel = newPartidaLabel.trim();
+    if (!cleanLabel) return;
+    const rawAmount = Math.max(0, parseFloat(newPartidaAmount || '0') || 0);
+    const rawExtra = Math.max(0, parseFloat(newPartidaExtra || '0') || 0);
+    const monthlyBudget = newPartidaIsAnnual ? round2(rawAmount / 12) : round2(rawAmount);
+
+    const newItem: MonthlyBudgetCategoryItem = {
+      key: slugifyPartidaKey(cleanLabel),
+      label: cleanLabel,
+      description:
+        newPartidaDesc.trim() ||
+        (newPartidaIsAnnual
+          ? `Partida personalizada anual (${fmtMoney(rawAmount)}/año ÷ 12 meses)`
+          : 'Partida personalizada de gastos operativos'),
+      monthlyBudget,
+      isAnnual: newPartidaIsAnnual || undefined,
+      annualBudget: newPartidaIsAnnual ? round2(rawAmount) : undefined,
+      manualExtraSpent: rawExtra,
+      isCustom: true,
+    };
+
+    const baseConfig = isEditingBudget ? budgetDraft : monthlyBudgetConfig;
+    const nextConfig: MonthlyBudgetConfig = {
+      ...baseConfig,
+      categories: [...baseConfig.categories, newItem],
+    };
+
+    setBudgetDraft(nextConfig);
+    setSavingBudget(true);
+    const res = await saveMonthlyBudgetConfig(nextConfig);
+    setSavingBudget(false);
+
+    setNewPartidaLabel('');
+    setNewPartidaDesc('');
+    setNewPartidaIsAnnual(false);
+    setNewPartidaAmount('');
+    setNewPartidaExtra('');
+    setShowAddPartidaForm(false);
+
+    if (res.missingTable) {
+      setShowBudgetSqlBanner(true);
+    }
+    setBudgetNotice({
+      type: 'success',
+      text: `Partida "${cleanLabel}" agregada correctamente. Ya aparece en Presupuesto, Costo por Tallo y Proveedores.`,
+    });
+    setTimeout(() => setBudgetNotice(null), 5000);
+  };
+
+  const handleDeleteCustomPartida = async (key: string) => {
+    if (BASE_BUDGET_KEYS.has(key)) return;
+    const baseConfig = isEditingBudget ? budgetDraft : monthlyBudgetConfig;
+    const removed = baseConfig.categories.find((c) => c.key === key);
+    const nextConfig: MonthlyBudgetConfig = {
+      ...baseConfig,
+      categories: baseConfig.categories.filter((c) => c.key !== key),
+    };
+    setBudgetDraft(nextConfig);
+    setConfirmRemoveKey(null);
+    if (!isEditingBudget) {
+      setSavingBudget(true);
+      await saveMonthlyBudgetConfig(nextConfig);
+      setSavingBudget(false);
+      setBudgetNotice({
+        type: 'success',
+        text: `Partida "${removed?.label || key}" eliminada del presupuesto.`,
+      });
+      setTimeout(() => setBudgetNotice(null), 4000);
+    }
   };
 
   return (
@@ -1187,10 +1303,10 @@ export const CostControlView: React.FC = () => {
             <Target className="w-5 h-5 text-[#5C1125] shrink-0 mt-0.5" />
             <div>
               <h2 className="text-sm sm:text-base font-extrabold text-[#000000]">
-                Presupuesto Mensual vs. Gasto Real (6 Rubros Operativos)
+                Presupuesto Mensual vs. Gasto Real ({monthlyBudgetAnalysis.rows.length} Partidas Operativas)
               </h2>
               <p className="text-xs text-stone-500 mt-0.5">
-                Compara el presupuesto mensual de referencia contra los gastos reales de Nómina, Insumos, Despensa, Proveedores y Viajes.
+                Compara el presupuesto mensual contra los gastos reales de Nómina, Insumos, Despensa, Proveedores, Viajes y tus partidas personalizadas.
               </p>
             </div>
           </div>
@@ -1203,6 +1319,14 @@ export const CostControlView: React.FC = () => {
               onChange={(e) => setBudgetMonth(e.target.value)}
               className="px-2.5 py-1.5 border border-stone-300 rounded-lg text-xs font-bold bg-white tabular-nums"
             />
+            <button
+              type="button"
+              onClick={() => setShowAddPartidaForm((v) => !v)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#535B28] hover:bg-[#3f461e] text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#C3A25D]" />
+              <span>Nueva Partida</span>
+            </button>
             {!isEditingBudget ? (
               <button
                 type="button"
@@ -1237,6 +1361,121 @@ export const CostControlView: React.FC = () => {
         </div>
 
         <div className="p-5 space-y-5">
+          {showAddPartidaForm && (
+            <form
+              onSubmit={handleCreateCustomPartida}
+              className="p-4 rounded-xl bg-[#FAF8F5] border-2 border-[#C3A25D]/60 space-y-3"
+            >
+              <div className="flex items-center justify-between border-b border-stone-200 pb-2">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-extrabold text-[#5C1125]">
+                    Agregar Nueva Partida / Concepto de Gasto
+                  </h3>
+                  <p className="text-[11px] text-stone-500">
+                    La partida se integrará automáticamente al Presupuesto, al Costo por Tallo y al catálogo de categorías de Proveedores.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddPartidaForm(false)}
+                  className="p-1 text-stone-500 hover:text-stone-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="lg:col-span-2">
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Nombre de la Partida / Concepto *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newPartidaLabel}
+                    onChange={(e) => setNewPartidaLabel(e.target.value)}
+                    placeholder="Ej. Seguridad y Vigilancia, Certificaciones, Seguros..."
+                    className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg bg-white focus:outline-none focus:border-[#5C1125]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Tipo de Presupuesto
+                  </label>
+                  <select
+                    value={newPartidaIsAnnual ? 'anual' : 'mensual'}
+                    onChange={(e) => setNewPartidaIsAnnual(e.target.value === 'anual')}
+                    className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg bg-white font-semibold focus:outline-none focus:border-[#5C1125]"
+                  >
+                    <option value="mensual">Mensual</option>
+                    <option value="anual">Anual (÷ 12 meses)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    {newPartidaIsAnnual ? 'Presupuesto Anual ($)' : 'Presupuesto Mensual ($)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={newPartidaAmount}
+                    onChange={(e) => setNewPartidaAmount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg bg-white font-bold tabular-nums focus:outline-none focus:border-[#5C1125]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Gasto Extra Manual ($)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={newPartidaExtra}
+                    onChange={(e) => setNewPartidaExtra(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg bg-white font-bold tabular-nums focus:outline-none focus:border-[#5C1125]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div className="flex-1">
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Descripción / Detalle (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={newPartidaDesc}
+                    onChange={(e) => setNewPartidaDesc(e.target.value)}
+                    placeholder="Ej. Gastos que correspondan a esta partida..."
+                    className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg bg-white focus:outline-none focus:border-[#5C1125]"
+                  />
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPartidaForm(false)}
+                    className="px-3.5 py-2 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-stone-700 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingBudget}
+                    className="px-4 py-2 rounded-lg bg-[#5C1125] hover:bg-[#430c1b] text-white text-xs font-bold cursor-pointer"
+                  >
+                    {savingBudget ? 'Guardando...' : 'Agregar Partida'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
           {budgetNotice && (
             <div
               className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
@@ -1391,11 +1630,105 @@ export const CostControlView: React.FC = () => {
                 {monthlyBudgetAnalysis.rows.map((row, idx) => {
                   const isOver = row.totalActual > row.monthlyBudget && row.monthlyBudget > 0;
                   const draftCat = budgetDraft.categories[idx];
+                  const isCustomRow = !BASE_BUDGET_KEYS.has(row.key);
                   return (
                     <tr key={row.key} className="hover:bg-[#FAF8F5]/70">
-                      <td className="py-2.5 pl-4 pr-2 min-w-[200px]">
-                        <p className="font-bold text-[#000000]">{row.label}</p>
-                        <p className="text-[11px] text-stone-500">{row.description}</p>
+                      <td className="py-2.5 pl-4 pr-2 min-w-[220px]">
+                        {isEditingBudget && isCustomRow ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={draftCat?.label ?? row.label}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setBudgetDraft((prev) => {
+                                    const nextCats = [...prev.categories];
+                                    nextCats[idx] = { ...nextCats[idx], label: val };
+                                    return { ...prev, categories: nextCats };
+                                  });
+                                }}
+                                className="w-full px-2 py-1 text-xs font-bold border border-stone-300 rounded-md bg-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBudgetDraft((prev) => {
+                                    const nextCats = [...prev.categories];
+                                    const cur = nextCats[idx];
+                                    const nextAnnual = !cur.isAnnual;
+                                    nextCats[idx] = {
+                                      ...cur,
+                                      isAnnual: nextAnnual,
+                                      annualBudget: nextAnnual
+                                        ? Math.round((cur.monthlyBudget || 0) * 12)
+                                        : undefined,
+                                    };
+                                    return { ...prev, categories: nextCats };
+                                  });
+                                }}
+                                title="Alternar Mensual / Anual"
+                                className="px-2 py-1 text-[10px] font-bold rounded border border-[#C3A25D] text-[#5C1125] bg-[#FAF8F5] whitespace-nowrap cursor-pointer"
+                              >
+                                {draftCat?.isAnnual ? 'Anual' : 'Mensual'}
+                              </button>
+                            </div>
+                            <input
+                              type="text"
+                              value={draftCat?.description ?? row.description}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setBudgetDraft((prev) => {
+                                  const nextCats = [...prev.categories];
+                                  nextCats[idx] = { ...nextCats[idx], description: val };
+                                  return { ...prev, categories: nextCats };
+                                });
+                              }}
+                              placeholder="Descripción"
+                              className="w-full px-2 py-1 text-[11px] border border-stone-200 rounded-md bg-white text-stone-600"
+                            />
+                          </div>
+                        ) : (
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="font-bold text-[#000000]">{row.label}</p>
+                              {isCustomRow && (
+                                <span className="text-[10px] font-bold text-[#8a6d2b] uppercase">
+                                  Personalizada
+                                </span>
+                              )}
+                              {isCustomRow &&
+                                (confirmRemoveKey === row.key ? (
+                                  <span className="inline-flex items-center gap-1 text-[10px]">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteCustomPartida(row.key)}
+                                      className="px-1.5 py-0.5 rounded bg-rose-700 text-white font-bold cursor-pointer"
+                                    >
+                                      Confirmar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmRemoveKey(null)}
+                                      className="px-1.5 py-0.5 rounded border border-stone-300 bg-white text-stone-600 font-semibold cursor-pointer"
+                                    >
+                                      No
+                                    </button>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmRemoveKey(row.key)}
+                                    title="Eliminar partida personalizada"
+                                    className="p-0.5 text-stone-400 hover:text-rose-700 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                ))}
+                            </div>
+                            <p className="text-[11px] text-stone-500">{row.description}</p>
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-2 text-right font-bold tabular-nums whitespace-nowrap">
                         {isEditingBudget ? (

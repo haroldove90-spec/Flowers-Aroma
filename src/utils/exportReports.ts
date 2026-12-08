@@ -20,6 +20,8 @@ import {
   SupplyItem,
   SupplyPurchase,
   TruckLoad,
+  WarehouseAsset,
+  WarehouseMovement,
   getUserRoleDisplayInfo,
 } from '../types/greenhouse';
 import { GeneralInventoryRow } from '../context/GreenhouseContext';
@@ -3578,6 +3580,328 @@ export function exportClientUpdateGuidePdf() {
   const doc = buildClientUpdateGuidePdfDoc();
   doc.save(`AromaFlower_Guia_Cambios_Roles_y_Empleados_${todayIso()}.pdf`);
 }
+
+// ==================== 15. ALMACÉN GENERAL (EXCEL & PDF) ====================
+
+const WAREHOUSE_CAT_LABELS: Record<string, string> = {
+  equipo_maquinaria: 'Equipo / Maquinaria',
+  herramienta: 'Herramienta',
+  material_trabajo: 'Material de Trabajo',
+  epp: 'Equipo de Protección (EPP)',
+  refacciones: 'Refacciones',
+  otros: 'Otros',
+};
+
+const WAREHOUSE_COND_LABELS: Record<string, string> = {
+  operativo: 'Operativo',
+  mantenimiento: 'En Mantenimiento',
+  danado: 'Dañado',
+};
+
+const WAREHOUSE_REASON_LABELS: Record<string, string> = {
+  compra_reposicion: 'Compra / Reposición',
+  devolucion_trabajador: 'Devolución de Trabajador',
+  ajuste_entrada: 'Ajuste de Inventario (+)',
+  entrega_trabajador: 'Entrega / Préstamo a Trabajador',
+  asignacion_modulo: 'Asignación a Unidad / Módulo',
+  consumo_material: 'Consumo de Material',
+  baja_dano: 'Baja por Daño / Extravío',
+  ajuste_salida: 'Ajuste de Inventario (-)',
+};
+
+export function exportWarehouseInventoryExcel(
+  assets: WarehouseAsset[],
+  movements: WarehouseMovement[],
+  includeCosts: boolean
+) {
+  const wb = XLSX.utils.book_new();
+
+  const stockHeader = includeCosts
+    ? ['Código', 'Artículo / Equipo', 'Categoría', 'Ubicación', 'Condición', 'Existencia', 'Unidad', 'Stock Mín.', 'Costo Unit. ($)', 'Valor Total ($)', 'Notas']
+    : ['Código', 'Artículo / Equipo', 'Categoría', 'Ubicación', 'Condición', 'Existencia', 'Unidad', 'Stock Mín.', 'Notas'];
+
+  const stockRows: any[][] = [
+    stockHeader,
+    ...assets.map((a) =>
+      includeCosts
+        ? [
+            a.code,
+            a.name,
+            WAREHOUSE_CAT_LABELS[a.category] || a.category,
+            a.location,
+            WAREHOUSE_COND_LABELS[a.condition] || a.condition,
+            Number(a.stock || 0),
+            a.unit,
+            Number(a.minStock || 0),
+            Number(a.unitCost || 0),
+            Math.round(Number(a.stock || 0) * Number(a.unitCost || 0) * 100) / 100,
+            a.notes || '',
+          ]
+        : [
+            a.code,
+            a.name,
+            WAREHOUSE_CAT_LABELS[a.category] || a.category,
+            a.location,
+            WAREHOUSE_COND_LABELS[a.condition] || a.condition,
+            Number(a.stock || 0),
+            a.unit,
+            Number(a.minStock || 0),
+            a.notes || '',
+          ]
+    ),
+  ];
+
+  const wsStock = XLSX.utils.aoa_to_sheet(stockRows);
+  setColumnWidths(wsStock, stockRows);
+  XLSX.utils.book_append_sheet(wb, wsStock, 'Existencias Almacén');
+
+  const movRows: any[][] = [
+    ['Fecha', 'Tipo', 'Artículo', 'Cantidad', 'Unidad', 'Motivo', 'Responsable / Trabajador', 'Ubicación / Módulo', 'Registró', 'Notas'],
+    ...movements.map((m) => [
+      m.movementDate,
+      m.movementType === 'entrada' ? 'ENTRADA' : 'SALIDA',
+      m.assetName,
+      Number(m.quantity || 0),
+      m.assetUnit,
+      WAREHOUSE_REASON_LABELS[m.reason] || m.reason,
+      m.responsibleName || '',
+      m.unitLocation || '',
+      m.createdBy || '',
+      m.notes || '',
+    ]),
+  ];
+  const wsMov = XLSX.utils.aoa_to_sheet(movRows);
+  setColumnWidths(wsMov, movRows);
+  XLSX.utils.book_append_sheet(wb, wsMov, 'Entradas y Salidas');
+
+  XLSX.writeFile(wb, `AromaFlower_Almacen_General_${todayIso()}.xlsx`);
+}
+
+export function exportWarehouseInventoryPdf(
+  assets: WarehouseAsset[],
+  movements: WarehouseMovement[],
+  includeCosts: boolean
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const totalValue = assets.reduce((acc, a) => acc + Number(a.stock || 0) * Number(a.unitCost || 0), 0);
+  const lowCount = assets.filter((a) => Number(a.stock || 0) <= Number(a.minStock || 0) && Number(a.minStock || 0) > 0).length;
+
+  addPdfHeader(
+    doc,
+    'Almacén General — Inventario de Equipos, Herramientas y Materiales',
+    includeCosts
+      ? `Artículos: ${assets.length} • Alertas stock bajo: ${lowCount} • Valor estimado: ${fmtMoney(totalValue)}`
+      : `Artículos: ${assets.length} • Alertas stock bajo: ${lowCount} • Reporte operativo`
+  );
+
+  autoTable(doc, {
+    startY: 34,
+    head: [
+      includeCosts
+        ? ['Código', 'Artículo / Equipo', 'Categoría', 'Ubicación', 'Estado', 'Stock', 'Costo Unit.', 'Valor']
+        : ['Código', 'Artículo / Equipo', 'Categoría', 'Ubicación', 'Estado', 'Stock', 'Mínimo'],
+    ],
+    body: assets.map((a) =>
+      includeCosts
+        ? [
+            a.code,
+            a.name,
+            WAREHOUSE_CAT_LABELS[a.category] || a.category,
+            a.location,
+            WAREHOUSE_COND_LABELS[a.condition] || a.condition,
+            `${Number(a.stock || 0)} ${a.unit}`,
+            fmtMoney(a.unitCost),
+            fmtMoney(Number(a.stock || 0) * Number(a.unitCost || 0)),
+          ]
+        : [
+            a.code,
+            a.name,
+            WAREHOUSE_CAT_LABELS[a.category] || a.category,
+            a.location,
+            WAREHOUSE_COND_LABELS[a.condition] || a.condition,
+            `${Number(a.stock || 0)} ${a.unit}`,
+            `${Number(a.minStock || 0)} ${a.unit}`,
+          ]
+    ),
+    theme: 'grid',
+    headStyles: { fillColor: BURGUNDY, textColor: 255, fontSize: 8 },
+    alternateRowStyles: { fillColor: CREAM },
+    styles: { fontSize: 7.6, cellPadding: 2 },
+  });
+
+  if (movements.length > 0) {
+    let y = ((doc as any).lastAutoTable?.finalY || 120) + 8;
+    if (y > 225) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...BURGUNDY);
+    doc.text(`Últimos Movimientos de Entradas y Salidas (${Math.min(movements.length, 40)} registros)`, 14, y);
+    y += 4;
+
+    autoTable(doc, {
+      startY: y,
+      head: [['Fecha', 'Tipo', 'Artículo', 'Cant.', 'Motivo', 'Responsable', 'Ubicación']],
+      body: movements.slice(0, 40).map((m) => [
+        m.movementDate,
+        m.movementType === 'entrada' ? 'ENTRADA' : 'SALIDA',
+        m.assetName,
+        `${m.quantity} ${m.assetUnit}`,
+        WAREHOUSE_REASON_LABELS[m.reason] || m.reason,
+        m.responsibleName || '—',
+        m.unitLocation || '—',
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: OLIVE, textColor: 255, fontSize: 7.8 },
+      alternateRowStyles: { fillColor: CREAM },
+      styles: { fontSize: 7.4, cellPadding: 1.9 },
+    });
+  }
+
+  addPdfPageFooters(doc);
+  doc.save(`AromaFlower_Almacen_General_${todayIso()}.pdf`);
+}
+
+// ==================== 16. GUÍA PDF PARA ADMIN: PARTIDAS DE GASTOS, ALMACÉN GENERAL Y PRODUCCIÓN GLOBAL ====================
+
+export function buildAdminNewModulesGuidePdfDoc(): jsPDF {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const maxWidth = pageWidth - margin * 2;
+
+  addPdfHeader(
+    doc,
+    'Reporte de Actualización y Guía Práctica para el Administrador',
+    'Partidas Dinámicas de Gastos • Almacén General • Registro Global de Producción por Corte'
+  );
+
+  let y = 34;
+
+  const ensureSpace = (needed: number) => {
+    if (y + needed > pageHeight - 16) {
+      doc.addPage();
+      y = 18;
+    }
+  };
+
+  const addSectionTitle = (num: string, title: string) => {
+    ensureSpace(16);
+    doc.setFillColor(...BURGUNDY);
+    doc.roundedRect(margin, y, maxWidth, 8.5, 1.5, 1.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(`${num}. ${title}`, margin + 3.5, y + 5.7);
+    y += 12;
+  };
+
+  const addSubHeading = (text: string) => {
+    ensureSpace(10);
+    doc.setTextColor(...OLIVE);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.text(text, margin, y);
+    y += 5;
+  };
+
+  const addParagraph = (text: string) => {
+    doc.setTextColor(45, 45, 45);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    const lines = doc.splitTextToSize(text, maxWidth);
+    ensureSpace(lines.length * 4.2 + 3);
+    doc.text(lines, margin, y);
+    y += lines.length * 4.2 + 2.5;
+  };
+
+  const addBullet = (lead: string, body: string) => {
+    doc.setFontSize(8.6);
+    const full = `• ${lead}: ${body}`;
+    const lines = doc.splitTextToSize(full, maxWidth - 3);
+    ensureSpace(lines.length * 4.1 + 2);
+    doc.setTextColor(35, 35, 35);
+    doc.setFont('helvetica', 'normal');
+    doc.text(lines, margin + 2, y);
+    y += lines.length * 4.1 + 1.8;
+  };
+
+  // SECCIÓN 1: REPORTE DE CAMBIOS REALIZADOS
+  addSectionTitle('1', 'Reporte de Cambios Realizados en el Sistema');
+  addParagraph(
+    'Se implementaron las tres mejoras solicitadas para brindar mayor flexibilidad financiera, control formal de herramientas y equipos, y una captura más ágil de la producción diaria sin perder historial ni funciones futuras.'
+  );
+
+  addBullet(
+    '1) Partidas Dinámicas de Gastos (Control de Costos + Proveedores)',
+    'Ahora el Administrador puede crear ilimitadas partidas o conceptos nuevos de gastos (mensuales o anuales prorrateados ÷ 12 meses), editarlas y eliminarlas si son personalizadas. Las 6 partidas operativas base permanecen protegidas para conservar los cálculos automáticos de Nómina, Insumos, Empaque, Despensa y Fletes. Además, toda partida nueva creada en Control de Costos o en Proveedores queda sincronizada en ambos módulos y se suma automáticamente al Costo por Tallo.'
+  );
+  addBullet(
+    '2) Nuevo Módulo Independiente: Almacén General',
+    'Se agregó un apartado propio en el menú principal llamado "Almacén General" para registrar y monitorear equipos, maquinaria, herramientas, materiales de trabajo, EPP y refacciones, con control completo de existencias, stock mínimo, ubicación, estado físico y Kárdex de Entradas y Salidas (asignaciones/préstamos a trabajadores o módulos, devoluciones, compras y bajas). Incluye exportación a Excel y PDF.'
+  );
+  addBullet(
+    'Permisos en Almacén General (Admin y Rol Bitácora)',
+    'El Rol Admin tiene acceso completo (catálogo, entradas, salidas, costos unitarios, valor total del almacén y eliminación). El Rol Bitácora tiene acceso operativo para consultar existencias y registrar entregas/devoluciones de herramientas y materiales en campo, manteniendo ocultos todos los precios y valores monetarios.'
+  );
+  addBullet(
+    '3) Producción de Paquetes en Modalidad "Corte Global" (Reversible)',
+    'El módulo de Producción e Inventario ahora trabaja por defecto en modo "Corte Global", capturando un solo registro general por fecha sin necesidad de seleccionar trabajador. Las pestañas "Consolidado del Día" y "Desglose por Productor" quedaron ocultas temporalmente (sin borrar código ni historial) dejando 3 pestañas limpias: Inventario General, Capturar Producción del Corte e Histórico de Cortes. Desde un interruptor en la parte superior, el Admin puede volver al modo "Por Trabajador" en cualquier momento con un clic.'
+  );
+
+  // SECCIÓN 2: INSTRUCCIONES PASO A PASO PARA EL ADMINISTRADOR
+  addSectionTitle('2', 'Instrucciones Sencillas para el Administrador');
+
+  addSubHeading('A) Cómo agregar nuevas partidas o conceptos de gastos');
+  addBullet('Paso 1 (Desde Control de Costos)', 'Entra en el menú lateral a "Control de Costos y Utilidad" y baja a la sección "Presupuesto Mensual vs. Gasto Real".');
+  addBullet('Paso 2', 'Haz clic en el botón verde "+ Nueva Partida". Escribe el nombre del concepto (ej. Seguridad y Vigilancia, Certificaciones, Seguros), elige si su presupuesto es Mensual o Anual (÷ 12 meses), escribe el monto y presiona "Agregar Partida".');
+  addBullet('Paso 3', 'La nueva partida aparecerá de inmediato en el presupuesto, en la tabla de Costo por Tallo y dentro del selector de categorías de "Proveedores y Cuentas por Pagar".');
+  addBullet('Paso 4 (Desde Proveedores)', 'Al registrar un proveedor o una factura/gasto, también verás el enlace "+ Nueva partida" arriba del campo Categoría para crear un concepto nuevo al instante sin salir de la pantalla. Todo pago registrado con esa categoría se sumará automáticamente en Control de Costos.');
+  addBullet('Paso 5 (Editar o eliminar)', 'Para ajustar presupuestos o el nombre/descripción de una partida personalizada, presiona "Editar Presupuesto" y luego "Guardar". Para eliminar una partida personalizada usa el ícono de papelera junto a su nombre.');
+
+  addSubHeading('B) Cómo usar el nuevo módulo "Almacén General"');
+  addBullet('Paso 1 (Dar de alta artículos)', 'Entra a "Almacén General" en el menú lateral. En la pestaña "Catálogo y Existencias" presiona "+ Nuevo Artículo" y captura nombre, categoría (Equipo, Herramienta, Material de Trabajo, EPP, Refacciones), unidad, ubicación (Bodega Central, Santa Cruz, Saúl o Tlapizaco), existencia inicial, stock mínimo y costo unitario (solo visible para Admin).');
+  addBullet('Paso 2 (Registrar una Salida / Préstamo)', 'En la fila del artículo presiona "- Salida" (o entra a la pestaña "Entradas y Salidas"). Selecciona la cantidad, el motivo (Entrega a Trabajador, Asignación a Módulo, Consumo o Baja por Daño), elige el trabajador responsable de la lista y guarda. El stock se descuenta automáticamente.');
+  addBullet('Paso 3 (Registrar una Entrada / Devolución)', 'Presiona "+ Entrada" en el artículo, indica si es Compra/Reposición, Devolución de Trabajador o Ajuste, captura la cantidad y guarda. El inventario suma de inmediato.');
+  addBullet('Paso 4 (Corregir un movimiento)', 'Si te equivocas en una entrada o salida, elimínala desde el historial de "Entradas y Salidas": el sistema revertirá automáticamente la cantidad en la existencia del artículo.');
+  addBullet('Paso 5 (Reportes y Bitácora)', 'Usa los botones "Exportar Excel" y "Exportar PDF" para descargar inventario y kárdex. Los usuarios con Rol Bitácora verán Almacén General automáticamente para registrar entregas/devoluciones sin ver precios ni valores en pesos.');
+
+  addSubHeading('C) Cómo capturar Producción en modo "Corte Global" y cómo reactivar "Por Trabajador"');
+  addBullet('Paso 1 (Capturar el corte del día)', 'Entra a "Producción e Inventario" -> pestaña "Capturar Producción del Corte". Selecciona la fecha del corte, escribe los paquetes de cada variedad (LAR, MED, CHI o Directo) y presiona "Guardar Producción del Corte".');
+  addBullet('Paso 2 (Actualizar durante el día)', 'Si más tarde llegan más paquetes del mismo corte, solo vuelve a abrir esa misma fecha, actualiza las cantidades y guarda de nuevo. El Inventario General, el POS y el Costo por Tallo se actualizan al instante.');
+  addBullet('Paso 3 (Consultar historial)', 'En la pestaña "Histórico de Cortes" puedes filtrar por fechas, editar cualquier corte pasado o exportar a Excel y PDF.');
+  addBullet('Paso 4 (Reactivar el modo Por Trabajador en el futuro)', 'En la esquina superior de Producción verás el botón "Modo: Corte Global". Si en el futuro decides volver a capturar por empleado, solo haz clic ahí para cambiar a "Por Trabajador": reaparecerán automáticamente las pestañas "Consolidado del Día" y "Desglose por Productor" sin haber perdido ningún dato.');
+
+  // SECCIÓN 3: RESUMEN DE BASE DE DATOS
+  addSectionTitle('3', 'Nota Técnica de Base de Datos (Supabase)');
+  ensureSpace(28);
+  autoTable(doc, {
+    startY: y,
+    head: [['Mejora', '¿Requiere cambio en Supabase?', 'Detalle']],
+    body: [
+      ['1. Partidas Dinámicas de Gastos', 'No requiere SQL nuevo', 'Se guarda automáticamente en las tablas existentes monthly_budget_configs y supplier_payments.'],
+      ['2. Almacén General', 'Sí (2 tablas nuevas)', 'Ejecutar 1 vez el script SQL proporcionado (crea warehouse_assets y warehouse_movements).'],
+      ['3. Producción en Corte Global', 'No requiere SQL nuevo', 'Usa la tabla existente daily_productions y conserva intacto todo el historial previo.'],
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: BURGUNDY, textColor: 255, fontSize: 8.2 },
+    alternateRowStyles: { fillColor: CREAM },
+    styles: { fontSize: 8, cellPadding: 2.2 },
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 46 }, 1: { fontStyle: 'bold', cellWidth: 42 } },
+  });
+
+  addPdfPageFooters(doc);
+  return doc;
+}
+
+export function exportAdminNewModulesGuidePdf() {
+  const doc = buildAdminNewModulesGuidePdfDoc();
+  doc.save(`AromaFlower_Guia_Admin_Gastos_Almacen_Produccion_${todayIso()}.pdf`);
+}
+
 
 
 

@@ -31,6 +31,7 @@ import {
   exportAllAdminRecordsExcel,
   exportAllAdminRecordsPdf,
   exportClientUpdateGuidePdf,
+  exportAdminNewModulesGuidePdf,
 } from '../../utils/exportReports';
 
 export const AdminRoleView: React.FC = () => {
@@ -263,14 +264,24 @@ export const AdminRoleView: React.FC = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => exportClientUpdateGuidePdf()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#C3A25D] hover:bg-[#d6be83] text-[#000000] text-xs font-extrabold shadow-xs transition cursor-pointer shrink-0 self-start md:self-center"
-          >
-            <FileText className="w-4 h-4" />
-            <span>Guía Roles y Alta de Empleados (PDF)</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-center shrink-0">
+            <button
+              type="button"
+              onClick={() => exportAdminNewModulesGuidePdf()}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#535B28] hover:bg-[#3f461e] text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+            >
+              <FileText className="w-4 h-4 text-[#C3A25D]" />
+              <span>Guía Gastos, Almacén y Producción (PDF)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportClientUpdateGuidePdf()}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#C3A25D] hover:bg-[#d6be83] text-[#000000] text-xs font-extrabold shadow-xs transition cursor-pointer"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Guía Roles y Empleados (PDF)</span>
+            </button>
+          </div>
         </div>
       </div>
 

@@ -1,0 +1,720 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 9376
+>>
+stream
+0.5670000000000001 w
+0 G
+0.36 0.07 0.15 rg
+0. 841.8899999999999864 595.2799999999999727 -73.7007874015748143 re
+f
+0.76 0.64 0.36 rg
+0. 768.1892125984251152 595.2799999999999727 -4.2519685039370083 re
+f
+BT
+/F2 15 Tf
+17.25 TL
+1. g
+39.6850393700787407 810.7088976377953031 Td
+(AROMA FLOWER) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+1. g
+39.6850393700787407 790.8663779527558972 Td
+(Reporte de Actualización y Guía Práctica para el Administrador) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.922 0.863 0.725 rg
+39.6850393700787407 776.69314960629913 Td
+(Partidas Dinámicas de Gastos • Almacén General • Registro Global de Producción por Corte) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+1. g
+427.4349606299211928 810.7088976377953031 Td
+(Generado: 8/12/2026, 11:41:41 p.m.) Tj
+ET
+0.36 0.07 0.15 rg
+43.9370078740157552 745.5120472440944468 m
+551.3429921259842104 745.5120472440944468 l
+553.6912894874694757 745.5120472440944468 555.5949606299211609 743.6083761016427616 555.5949606299211609 741.2600787401574962 c
+555.5949606299211609 725.6695275590550409 l
+555.5949606299211609 723.3212301975698892 553.2466632684358956 721.4175590551180903 551.3429921259842104 721.4175590551180903 c
+43.9370078740157552 721.4175590551180903 l
+41.5887105125304899 721.4175590551180903 39.6850393700787407 723.7658564166033557 39.6850393700787407 725.6695275590550409 c
+39.6850393700787407 741.2600787401574962 l
+39.6850393700787407 743.6083761016427616 42.0333367315640061 745.5120472440944468 43.9370078740157552 745.5120472440944468 c
+h
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+49.6062992125984294 729.3545669291338527 Td
+(1. Reporte de Cambios Realizados en el Sistema) Tj
+ET
+BT
+/F1 8.8 Tf
+10.1199999999999992 TL
+0.176 g
+39.6850393700787407 711.4962992125983874 Td
+(Se implementaron las tres mejoras solicitadas para brindar mayor flexibilidad financiera, control formal de herramientas y equipos, y) Tj
+T* (una captura más ágil de la producción diaria sin perder historial ni funciones futuras.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 680.5986614173227736 Td
+(• 1\) Partidas Dinámicas de Gastos \(Control de Costos + Proveedores\): Ahora el Administrador puede crear ilimitadas partidas o) Tj
+T* (conceptos nuevos de gastos \(mensuales o anuales prorrateados ÷ 12 meses\), editarlas y eliminarlas si son personalizadas. Las 6) Tj
+T* (partidas operativas base permanecen protegidas para conservar los cálculos automáticos de Nómina, Insumos, Empaque, Despensa) Tj
+T* (y Fletes. Además, toda partida nueva creada en Control de Costos o en Proveedores queda sincronizada en ambos módulos y se) Tj
+T* (suma automáticamente al Costo por Tallo.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 617.3860629921259715 Td
+(• 2\) Nuevo Módulo Independiente: Almacén General: Se agregó un apartado propio en el menú principal llamado "Almacén General") Tj
+T* (para registrar y monitorear equipos, maquinaria, herramientas, materiales de trabajo, EPP y refacciones, con control completo de) Tj
+T* (existencias, stock mínimo, ubicación, estado físico y Kárdex de Entradas y Salidas \(asignaciones/préstamos a trabajadores o) Tj
+T* (módulos, devoluciones, compras y bajas\). Incluye exportación a Excel y PDF.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 565.7955118110235162 Td
+(• Permisos en Almacén General \(Admin y Rol Bitácora\): El Rol Admin tiene acceso completo \(catálogo, entradas, salidas, costos) Tj
+T* (unitarios, valor total del almacén y eliminación\). El Rol Bitácora tiene acceso operativo para consultar existencias y registrar) Tj
+T* (entregas/devoluciones de herramientas y materiales en campo, manteniendo ocultos todos los precios y valores monetarios.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 525.827007874015635 Td
+(• 3\) Producción de Paquetes en Modalidad "Corte Global" \(Reversible\): El módulo de Producción e Inventario ahora trabaja por) Tj
+T* (defecto en modo "Corte Global", capturando un solo registro general por fecha sin necesidad de seleccionar trabajador. Las pestañas) Tj
+T* ("Consolidado del Día" y "Desglose por Productor" quedaron ocultas temporalmente \(sin borrar código ni historial\) dejando 3 pestañas) Tj
+T* (limpias: Inventario General, Capturar Producción del Corte e Histórico de Cortes. Desde un interruptor en la parte superior, el Admin) Tj
+T* (puede volver al modo "Por Trabajador" en cualquier momento con un clic.) Tj
+ET
+0.36 0.07 0.15 rg
+43.9370078740157552 462.6144094488187761 m
+551.3429921259842104 462.6144094488187761 l
+553.6912894874694757 462.6144094488187761 555.5949606299211609 460.7107383063670341 555.5949606299211609 458.3624409448817687 c
+555.5949606299211609 442.7718897637794271 l
+555.5949606299211609 440.4235924022941617 553.2466632684358956 438.5199212598424197 551.3429921259842104 438.5199212598424197 c
+43.9370078740157552 438.5199212598424197 l
+41.5887105125304899 438.5199212598424197 39.6850393700787407 440.868218621327685 39.6850393700787407 442.7718897637794271 c
+39.6850393700787407 458.3624409448817687 l
+39.6850393700787407 460.7107383063670341 42.0333367315640061 462.6144094488187761 43.9370078740157552 462.6144094488187761 c
+h
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+49.6062992125984294 446.4569291338582389 Td
+(2. Instrucciones Sencillas para el Administrador) Tj
+ET
+BT
+/F2 9.5 Tf
+10.9249999999999989 TL
+0.325 0.357 0.157 rg
+39.6850393700787407 428.5986614173227736 Td
+(A\) Cómo agregar nuevas partidas o conceptos de gastos) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 414.4254330708660632 Td
+(• Paso 1 \(Desde Control de Costos\): Entra en el menú lateral a "Control de Costos y Utilidad" y baja a la sección) Tj
+T* ("Presupuesto Mensual vs. Gasto Real".) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 386.0789763779526425 Td
+(• Paso 2: Haz clic en el botón verde "+ Nueva Partida". Escribe el nombre del concepto \(ej. Seguridad y Vigilancia, Certificaciones,) Tj
+T* (Seguros\), elige si su presupuesto es Mensual o Anual \(÷ 12 meses\), escribe el monto y presiona "Agregar Partida".) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 357.7325196850392786 Td
+(• Paso 3: La nueva partida aparecerá de inmediato en el presupuesto, en la tabla de Costo por Tallo y dentro del selector de) Tj
+T* (categorías de "Proveedores y Cuentas por Pagar".) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 329.3860629921258578 Td
+(• Paso 4 \(Desde Proveedores\): Al registrar un proveedor o una factura/gasto, también verás el enlace "+ Nueva partida" arriba del) Tj
+T* (campo Categoría para crear un concepto nuevo al instante sin salir de la pantalla. Todo pago registrado con esa categoría se sumará) Tj
+T* (automáticamente en Control de Costos.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 289.4175590551179766 Td
+(• Paso 5 \(Editar o eliminar\): Para ajustar presupuestos o el nombre/descripción de una partida personalizada, presiona "Editar) Tj
+T* (Presupuesto" y luego "Guardar". Para eliminar una partida personalizada usa el ícono de papelera junto a su nombre.) Tj
+ET
+BT
+/F2 9.5 Tf
+10.9249999999999989 TL
+0.325 0.357 0.157 rg
+39.6850393700787407 261.0711023622046696 Td
+(B\) Cómo usar el nuevo módulo "Almacén General") Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 246.8978740157479024 Td
+(• Paso 1 \(Dar de alta artículos\): Entra a "Almacén General" en el menú lateral. En la pestaña "Catálogo y Existencias") Tj
+T* (presiona "+ Nuevo Artículo" y captura nombre, categoría \(Equipo, Herramienta, Material de Trabajo, EPP, Refacciones\),) Tj
+T* (unidad, ubicación \(Bodega Central, Santa Cruz, Saúl o Tlapizaco\), existencia inicial, stock mínimo y costo unitario \(solo) Tj
+T* (visible para Admin\).) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 195.3073228346455608 Td
+(• Paso 2 \(Registrar una Salida / Préstamo\): En la fila del artículo presiona "- Salida" \(o entra a la pestaña "Entradas y Salidas"\).) Tj
+T* (Selecciona la cantidad, el motivo \(Entrega a Trabajador, Asignación a Módulo, Consumo o Baja por Daño\), elige el trabajador) Tj
+T* (responsable de la lista y guarda. El stock se descuenta automáticamente.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 155.3388188976377933 Td
+(• Paso 3 \(Registrar una Entrada / Devolución\): Presiona "+ Entrada" en el artículo, indica si es Compra/Reposición, Devolución de) Tj
+T* (Trabajador o Ajuste, captura la cantidad y guarda. El inventario suma de inmediato.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 126.9923622047243725 Td
+(• Paso 4 \(Corregir un movimiento\): Si te equivocas en una entrada o salida, elimínala desde el historial de "Entradas y Salidas": el) Tj
+T* (sistema revertirá automáticamente la cantidad en la existencia del artículo.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 98.6459055118109518 Td
+(• Paso 5 \(Reportes y Bitácora\): Usa los botones "Exportar Excel" y "Exportar PDF" para descargar inventario y kárdex. Los usuarios) Tj
+T* (con Rol Bitácora verán Almacén General automáticamente para registrar entregas/devoluciones sin ver precios ni valores en pesos.) Tj
+ET
+BT
+/F2 8 Tf
+9.1999999999999993 TL
+0.471 0.451 0.431 rg
+194.1999999999999318 22.6771653543306684 Td
+(Aroma Flower • Reporte Administrativo • Página 1 de 2) Tj
+ET
+endstream
+endobj
+5 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 6124
+>>
+stream
+0.5670000000000001 w
+0 G
+BT
+/F2 9.5 Tf
+10.9249999999999989 TL
+0.325 0.357 0.157 rg
+39.6850393700787407 790.8663779527558972 Td
+(C\) Cómo capturar Producción en modo "Corte Global" y cómo reactivar "Por Trabajador") Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 776.69314960629913 Td
+(• Paso 1 \(Capturar el corte del día\): Entra a "Producción e Inventario" -> pestaña "Capturar Producción del Corte".) Tj
+T* (Selecciona la fecha del corte, escribe los paquetes de cada variedad \(LAR, MED, CHI o Directo\) y presiona "Guardar) Tj
+T* (Producción del Corte".) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 736.7246456692912489 Td
+(• Paso 2 \(Actualizar durante el día\): Si más tarde llegan más paquetes del mismo corte, solo vuelve a abrir esa misma fecha,) Tj
+T* (actualiza las cantidades y guarda de nuevo. El Inventario General, el POS y el Costo por Tallo se actualizan al instante.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 708.3781889763779418 Td
+(• Paso 3 \(Consultar historial\): En la pestaña "Histórico de Cortes" puedes filtrar por fechas, editar cualquier corte pasado o exportar a) Tj
+T* (Excel y PDF.) Tj
+ET
+BT
+/F1 8.6 Tf
+9.8899999999999988 TL
+0.137 g
+45.354330708661422 680.0317322834645211 Td
+(• Paso 4 \(Reactivar el modo Por Trabajador en el futuro\): En la esquina superior de Producción verás el botón "Modo: Corte Global".) Tj
+T* (Si en el futuro decides volver a capturar por empleado, solo haz clic ahí para cambiar a "Por Trabajador": reaparecerán) Tj
+T* (automáticamente las pestañas "Consolidado del Día" y "Desglose por Productor" sin haber perdido ningún dato.) Tj
+ET
+0.36 0.07 0.15 rg
+43.9370078740157552 640.0632283464566399 m
+551.3429921259842104 640.0632283464566399 l
+553.6912894874694757 640.0632283464566399 555.5949606299211609 638.159557204004841 555.5949606299211609 635.8112598425196893 c
+555.5949606299211609 620.2207086614173477 l
+555.5949606299211609 617.8724112999319686 553.2466632684358956 615.9687401574802834 551.3429921259842104 615.9687401574802834 c
+43.9370078740157552 615.9687401574802834 l
+41.5887105125304899 615.9687401574802834 39.6850393700787407 618.3170375189654351 39.6850393700787407 620.2207086614173477 c
+39.6850393700787407 635.8112598425196893 l
+39.6850393700787407 638.159557204004841 42.0333367315640061 640.0632283464566399 43.9370078740157552 640.0632283464566399 c
+h
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+49.6062992125984294 623.9057480314960458 Td
+(3. Nota Técnica de Base de Datos \(Supabase\)) Tj
+ET
+0. G
+0.5670000000000001 w
+0. G
+0.5670000000000001 w
+0.36 0.07 0.15 rg
+0.78 G
+0. w
+0.36 0.07 0.15 rg
+40. 606.0474803149605805 130.393700787401599 -31.3324409448818884 re
+f
+BT
+/F2 8.2 Tf
+9.4299999999999979 TL
+1. g
+46.236220472440948 592.841259842519662 Td
+(Mejora) Tj
+ET
+0.36 0.07 0.15 rg
+0.78 G
+0. w
+0.36 0.07 0.15 rg
+170.3937007874015706 606.0474803149605805 119.0551181102362364 -31.3324409448818884 re
+f
+BT
+/F2 8.2 Tf
+9.4299999999999979 TL
+1. g
+176.629921259842547 592.841259842519662 Td
+(¿Requiere cambio en) Tj
+T* (Supabase?) Tj
+ET
+0.36 0.07 0.15 rg
+0.78 G
+0. w
+0.36 0.07 0.15 rg
+289.4488188976378069 606.0474803149605805 265.831181102362109 -31.3324409448818884 re
+f
+BT
+/F2 8.2 Tf
+9.4299999999999979 TL
+1. g
+295.6850393700788118 592.841259842519662 Td
+(Detalle) Tj
+ET
+0. G
+0.5670000000000001 w
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+40. 574.7150393700786708 130.393700787401599 -30.8724409448818911 re
+B
+BT
+/F2 8 Tf
+9.1999999999999993 TL
+0.314 g
+46.236220472440948 561.6788188976377114 Td
+(1. Partidas Dinámicas de) Tj
+T* (Gastos) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+170.3937007874015706 574.7150393700786708 119.0551181102362364 -30.8724409448818911 re
+B
+BT
+/F2 8 Tf
+9.1999999999999993 TL
+0.314 g
+176.629921259842547 561.6788188976377114 Td
+(No requiere SQL nuevo) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+289.4488188976378069 574.7150393700786708 265.831181102362109 -30.8724409448818911 re
+B
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.314 g
+295.6850393700788118 561.6788188976377114 Td
+(Se guarda automáticamente en las tablas existentes) Tj
+T* (monthly_budget_configs y supplier_payments.) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+40. 543.8425984251967975 130.393700787401599 -30.8724409448818911 re
+B
+BT
+/F2 8 Tf
+9.1999999999999993 TL
+0.314 g
+46.236220472440948 530.8063779527558381 Td
+(2. Almacén General) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+170.3937007874015706 543.8425984251967975 119.0551181102362364 -30.8724409448818911 re
+B
+BT
+/F2 8 Tf
+9.1999999999999993 TL
+0.314 g
+176.629921259842547 530.8063779527558381 Td
+(Sí \(2 tablas nuevas\)) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+289.4488188976378069 543.8425984251967975 265.831181102362109 -30.8724409448818911 re
+B
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.314 g
+295.6850393700788118 530.8063779527558381 Td
+(Ejecutar 1 vez el script SQL proporcionado \(crea warehouse_assets y) Tj
+T* (warehouse_movements\).) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+40. 512.9701574803149242 130.393700787401599 -30.8724409448818911 re
+B
+BT
+/F2 8 Tf
+9.1999999999999993 TL
+0.314 g
+46.236220472440948 499.933937007873908 Td
+(3. Producción en Corte Global) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+170.3937007874015706 512.9701574803149242 119.0551181102362364 -30.8724409448818911 re
+B
+BT
+/F2 8 Tf
+9.1999999999999993 TL
+0.314 g
+176.629921259842547 499.933937007873908 Td
+(No requiere SQL nuevo) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+289.4488188976378069 512.9701574803149242 265.831181102362109 -30.8724409448818911 re
+B
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.314 g
+295.6850393700788118 499.933937007873908 Td
+(Usa la tabla existente daily_productions y conserva intacto todo el) Tj
+T* (historial previo.) Tj
+ET
+0. G
+0.5670000000000001 w
+0.78 G
+0. w
+0. G
+0.5670000000000001 w
+0. G
+0.5670000000000001 w
+BT
+/F2 8 Tf
+9.1999999999999993 TL
+0.471 0.451 0.431 rg
+194.1999999999999318 22.6771653543306684 Td
+(Aroma Flower • Reporte Administrativo • Página 2 de 2) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R 5 0 R ]
+/Count 2
+>>
+endobj
+7 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+19 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+20 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 7 0 R
+/F2 8 0 R
+/F3 9 0 R
+/F4 10 0 R
+/F5 11 0 R
+/F6 12 0 R
+/F7 13 0 R
+/F8 14 0 R
+/F9 15 0 R
+/F10 16 0 R
+/F11 17 0 R
+/F12 18 0 R
+/F13 19 0 R
+/F14 20 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+21 0 obj
+<<
+/Producer (jsPDF 4.2.1)
+/CreationDate (D:20261208234141-00'00')
+>>
+endobj
+22 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 23
+0000000000 65535 f 
+0000015893 00000 n 
+0000017718 00000 n 
+0000000015 00000 n 
+0000000152 00000 n 
+0000009580 00000 n 
+0000009717 00000 n 
+0000015956 00000 n 
+0000016081 00000 n 
+0000016211 00000 n 
+0000016344 00000 n 
+0000016482 00000 n 
+0000016606 00000 n 
+0000016735 00000 n 
+0000016867 00000 n 
+0000017003 00000 n 
+0000017131 00000 n 
+0000017258 00000 n 
+0000017387 00000 n 
+0000017520 00000 n 
+0000017622 00000 n 
+0000017968 00000 n 
+0000018054 00000 n 
+trailer
+<<
+/Size 23
+/Root 22 0 R
+/Info 21 0 R
+/ID [ <25B6643EA7FF00A9E0D818DC5B0626A6> <25B6643EA7FF00A9E0D818DC5B0626A6> ]
+>>
+startxref
+18158
+%%EOF
