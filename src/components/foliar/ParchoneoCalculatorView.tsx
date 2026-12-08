@@ -15,6 +15,7 @@ import {
   FOLIAR_PARCHONEO_MODULES,
   FoliarDoseUnit,
   SupplyItem,
+  hasFullAccess,
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
@@ -39,7 +40,14 @@ export const ParchoneoCalculatorView: React.FC = () => {
     saveFoliarParchoneo,
     deleteFoliarParchoneo,
     currentUser,
+    canAccessModule,
   } = useGreenhouse();
+
+  const canViewAgroCosts =
+    hasFullAccess(currentUser) ||
+    canAccessModule('admin_costos') ||
+    canAccessModule('admin_lista_precios') ||
+    canAccessModule('admin_insumos');
 
   const agrochemicals = useMemo(
     () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList),
@@ -146,7 +154,9 @@ export const ParchoneoCalculatorView: React.FC = () => {
 
     showNotice(
       res.cloudSynced
-        ? `Parchoneo registrado (${calc.calculatedDose} ${baseDoseUnit} · ${formatMoneyMXN(calc.calculatedCost)}) en Supabase.`
+        ? canViewAgroCosts
+          ? `Parchoneo registrado (${calc.calculatedDose} ${baseDoseUnit} · ${formatMoneyMXN(calc.calculatedCost)}) en Supabase.`
+          : `Parchoneo registrado (${calc.calculatedDose} ${baseDoseUnit}) en Supabase.`
         : `Parchoneo registrado localmente (${calc.calculatedDose} ${baseDoseUnit}).`,
       res.cloudSynced ? 'ok' : 'warn'
     );
@@ -196,7 +206,9 @@ export const ParchoneoCalculatorView: React.FC = () => {
                 Calculadora de Parchoneo (Regla de Tres)
               </h2>
               <p className="text-xs text-stone-500">
-                Calcula la dosis exacta y el costo proporcional según el volumen de agua utilizado
+                {canViewAgroCosts
+                  ? 'Calcula la dosis exacta y el costo proporcional según el volumen de agua utilizado'
+                  : 'Calcula la dosis exacta proporcional según el volumen de agua utilizado'}
               </p>
             </div>
           </div>
@@ -309,6 +321,13 @@ export const ParchoneoCalculatorView: React.FC = () => {
               >
                 <option value="">Seleccionar agroquímico...</option>
                 {agrochemicals.map((item) => {
+                  if (!canViewAgroCosts) {
+                    return (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    );
+                  }
                   const eff = resolveEffectivePurchaseCost(item, supplyPurchases);
                   const min = getMinimumUnitCost(
                     eff.unitCost,
@@ -396,7 +415,7 @@ export const ParchoneoCalculatorView: React.FC = () => {
           </div>
 
           {/* Live Automatic Results Strip (8. Dosis real calculada + 9. Costo calculado + 10. CTA) */}
-          <div className="pt-2 border-t border-stone-100 grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+          <div className={`pt-2 border-t border-stone-100 grid grid-cols-1 ${canViewAgroCosts ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4 items-stretch`}>
             {/* 8. Dosis real calculada */}
             <div className="rounded-xl bg-[#FAF8F5] border border-stone-200 p-4 flex flex-col justify-between">
               <span className="text-xs font-semibold text-stone-500">
@@ -416,21 +435,23 @@ export const ParchoneoCalculatorView: React.FC = () => {
               </span>
             </div>
 
-            {/* 9. Costo calculado */}
-            <div className="rounded-xl bg-[#FAF8F5] border border-stone-200 p-4 flex flex-col justify-between">
-              <span className="text-xs font-semibold text-stone-500">
-                9. Costo calculado automático
-              </span>
-              <div className="mt-2">
-                <span className="text-2xl font-extrabold text-[#5C1125] tabular-nums">
-                  {formatMoneyMXN(calc.calculatedCost)}
+            {/* 9. Costo calculado (solo roles con acceso a costos) */}
+            {canViewAgroCosts && (
+              <div className="rounded-xl bg-[#FAF8F5] border border-stone-200 p-4 flex flex-col justify-between">
+                <span className="text-xs font-semibold text-stone-500">
+                  9. Costo calculado automático
+                </span>
+                <div className="mt-2">
+                  <span className="text-2xl font-extrabold text-[#5C1125] tabular-nums">
+                    {formatMoneyMXN(calc.calculatedCost)}
+                  </span>
+                </div>
+                <span className="text-[11px] text-stone-500 mt-1 tabular-nums">
+                  {calc.calculatedDose.toLocaleString('es-MX', { maximumFractionDigits: 4 })}{' '}
+                  {baseDoseUnit} × {formatMoneyMXN(calc.costPerDoseUnit)} / {baseDoseUnit}
                 </span>
               </div>
-              <span className="text-[11px] text-stone-500 mt-1 tabular-nums">
-                {calc.calculatedDose.toLocaleString('es-MX', { maximumFractionDigits: 4 })}{' '}
-                {baseDoseUnit} × {formatMoneyMXN(calc.costPerDoseUnit)} / {baseDoseUnit}
-              </span>
-            </div>
+            )}
 
             {/* 10. Botón Registrar */}
             <div className="flex flex-col justify-center gap-2">
@@ -465,9 +486,13 @@ export const ParchoneoCalculatorView: React.FC = () => {
               Historial de Parchoneos ({historySummary.count})
             </h3>
             <p className="text-xs text-stone-500 mt-0.5 tabular-nums">
-              Agua acumulada: <strong className="text-stone-700">{historySummary.totalWater} L</strong>{' '}
-              · Costo total acumulado:{' '}
-              <strong className="text-[#5C1125]">{formatMoneyMXN(historySummary.totalCost)}</strong>
+              Agua acumulada: <strong className="text-stone-700">{historySummary.totalWater} L</strong>
+              {canViewAgroCosts && (
+                <>
+                  {' '}· Costo total acumulado:{' '}
+                  <strong className="text-[#5C1125]">{formatMoneyMXN(historySummary.totalCost)}</strong>
+                </>
+              )}
             </p>
           </div>
 
@@ -533,7 +558,7 @@ export const ParchoneoCalculatorView: React.FC = () => {
                   <th className="py-3 px-3 text-right">Agua</th>
                   <th className="py-3 px-3 text-right">Ref. Base</th>
                   <th className="py-3 px-3 text-right">Dosis Real</th>
-                  <th className="py-3 px-3 text-right">Costo</th>
+                  {canViewAgroCosts && <th className="py-3 px-3 text-right">Costo</th>}
                   <th className="py-3 pl-3 pr-5 text-right">Acción</th>
                 </tr>
               </thead>
@@ -567,9 +592,11 @@ export const ParchoneoCalculatorView: React.FC = () => {
                       })}{' '}
                       {item.baseDoseUnit}
                     </td>
-                    <td className="py-3 px-3 text-right font-extrabold text-[#5C1125] tabular-nums whitespace-nowrap">
-                      {formatMoneyMXN(item.calculatedCost)}
-                    </td>
+                    {canViewAgroCosts && (
+                      <td className="py-3 px-3 text-right font-extrabold text-[#5C1125] tabular-nums whitespace-nowrap">
+                        {formatMoneyMXN(item.calculatedCost)}
+                      </td>
+                    )}
                     <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
                       {confirmDeleteId === item.id ? (
                         <div className="inline-flex items-center gap-1.5">

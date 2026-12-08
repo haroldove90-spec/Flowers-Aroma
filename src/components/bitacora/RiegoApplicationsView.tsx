@@ -22,6 +22,7 @@ import {
   IrrigationApplicationMethod,
   IrrigationProductRow,
   SupplyItem,
+  hasFullAccess,
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
@@ -67,7 +68,15 @@ export const RiegoApplicationsView: React.FC = () => {
     irrigationApplications,
     saveIrrigationApplication,
     deleteIrrigationApplication,
+    currentUser,
+    canAccessModule,
   } = useGreenhouse();
+
+  const canViewAgroCosts =
+    hasFullAccess(currentUser) ||
+    canAccessModule('admin_costos') ||
+    canAccessModule('admin_lista_precios') ||
+    canAccessModule('admin_insumos');
 
   const [applicationDate, setApplicationDate] = useState<string>(getTodayLocalISO);
   const [moduleName, setModuleName] = useState<string>(FOLIAR_PARCHONEO_MODULES[0]);
@@ -215,10 +224,11 @@ export const RiegoApplicationsView: React.FC = () => {
     setSaving(false);
 
     if (res.ok) {
+      const costSuffix = canViewAgroCosts ? ` (${formatMoneyMXN(totalCost)})` : '';
       showNotice(
         res.cloudSynced
-          ? `Aplicación de riego (${METHOD_LABEL[applicationMethod]}) guardada y sincronizada (${formatMoneyMXN(totalCost)}).`
-          : `Aplicación de riego (${METHOD_LABEL[applicationMethod]}) guardada localmente (${formatMoneyMXN(totalCost)}).`
+          ? `Aplicación de riego (${METHOD_LABEL[applicationMethod]}) guardada y sincronizada${costSuffix}.`
+          : `Aplicación de riego (${METHOD_LABEL[applicationMethod]}) guardada localmente${costSuffix}.`
       );
       handleResetForm();
     }
@@ -269,32 +279,38 @@ export const RiegoApplicationsView: React.FC = () => {
                 {editingRecordId ? 'Editar Aplicación de Riego' : 'Registro de Riego y Fertirrigación'}
               </h2>
               <p className="text-xs text-stone-600 mt-0.5">
-                Selecciona el modo de riego (Aspersión, Regadera o Pasillo), los productos, su objetivo y calcula el costo exacto de la dosis.
+                {canViewAgroCosts
+                  ? 'Selecciona el modo de riego (Aspersión, Regadera o Pasillo), los productos, su objetivo y calcula el costo exacto de la dosis.'
+                  : 'Selecciona el modo de riego (Aspersión, Regadera o Pasillo), los productos, dosis aplicada y objetivo.'}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowCatalog(true)}
-              className="h-10 px-3.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-[#000000] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
-            >
-              <FlaskConical className="w-4 h-4 text-[#535B28]" />
-              <span>Catálogo de Productos ({availableProducts.length})</span>
-            </button>
+          {(canViewAgroCosts || editingRecordId) && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {canViewAgroCosts && (
+                <button
+                  type="button"
+                  onClick={() => setShowCatalog(true)}
+                  className="h-10 px-3.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-[#000000] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                >
+                  <FlaskConical className="w-4 h-4 text-[#535B28]" />
+                  <span>Catálogo de Productos ({availableProducts.length})</span>
+                </button>
+              )}
 
-            {editingRecordId && (
-              <button
-                type="button"
-                onClick={handleResetForm}
-                className="h-10 px-3 rounded-xl border border-stone-200 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-700 inline-flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Nuevo registro</span>
-              </button>
-            )}
-          </div>
+              {editingRecordId && (
+                <button
+                  type="button"
+                  onClick={handleResetForm}
+                  className="h-10 px-3 rounded-xl border border-stone-200 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-700 inline-flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Nuevo registro</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Form Body */}
@@ -427,7 +443,9 @@ export const RiegoApplicationsView: React.FC = () => {
                   Productos aplicados en este riego
                 </h3>
                 <p className="text-xs text-stone-500">
-                  El costo de la dosis se calcula automáticamente con el precio de compra del producto.
+                  {canViewAgroCosts
+                    ? 'El costo de la dosis se calcula automáticamente con el precio de compra del producto.'
+                    : 'Registra cada producto aplicado, su objetivo y la dosis utilizada.'}
                 </p>
               </div>
               <button
@@ -449,7 +467,9 @@ export const RiegoApplicationsView: React.FC = () => {
                     <th className="py-3 px-3 min-w-[200px]">Objetivo (función del producto)</th>
                     <th className="py-3 px-3 w-[120px] text-right">Dosis</th>
                     <th className="py-3 px-3 w-[100px]">Unidad</th>
-                    <th className="py-3 px-3 w-[180px] text-right">Costo de la dosis aplicada</th>
+                    {canViewAgroCosts && (
+                      <th className="py-3 px-3 w-[180px] text-right">Costo de la dosis aplicada</th>
+                    )}
                     <th className="py-3 pl-3 pr-4 w-[68px] text-right">Quitar</th>
                   </tr>
                 </thead>
@@ -465,6 +485,13 @@ export const RiegoApplicationsView: React.FC = () => {
                         >
                           <option value="">Seleccionar producto...</option>
                           {availableProducts.map((item) => {
+                            if (!canViewAgroCosts) {
+                              return (
+                                <option key={item.id} value={item.id}>
+                                  {item.name}
+                                </option>
+                              );
+                            }
                             const eff = resolveEffectivePurchaseCost(item, supplyPurchases);
                             const min = getMinimumUnitCost(
                               eff.unitCost,
@@ -532,16 +559,18 @@ export const RiegoApplicationsView: React.FC = () => {
                         </select>
                       </td>
 
-                      <td className="py-2.5 px-3 text-right">
-                        <div className="text-sm font-extrabold text-[#000000] tabular-nums">
-                          {formatMoneyMXN(row.calculatedCost)}
-                        </div>
-                        {row.conversionNote && (
-                          <div className="text-[11px] text-stone-500 tabular-nums">
-                            = {row.conversionNote}
+                      {canViewAgroCosts && (
+                        <td className="py-2.5 px-3 text-right">
+                          <div className="text-sm font-extrabold text-[#000000] tabular-nums">
+                            {formatMoneyMXN(row.calculatedCost)}
                           </div>
-                        )}
-                      </td>
+                          {row.conversionNote && (
+                            <div className="text-[11px] text-stone-500 tabular-nums">
+                              = {row.conversionNote}
+                            </div>
+                          )}
+                        </td>
+                      )}
 
                       <td className="py-2.5 pl-3 pr-4 text-right">
                         <button
@@ -616,7 +645,7 @@ export const RiegoApplicationsView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className={`grid ${canViewAgroCosts ? 'grid-cols-3' : 'grid-cols-2'} gap-2.5`}>
                     <div>
                       <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                         Dosis
@@ -661,14 +690,16 @@ export const RiegoApplicationsView: React.FC = () => {
                       </select>
                     </div>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                        Costo dosis
-                      </label>
-                      <div className="h-10 px-2.5 rounded-xl bg-white border border-stone-200 flex items-center justify-end text-sm font-extrabold text-[#5C1125] tabular-nums">
-                        {formatMoneyMXN(row.calculatedCost)}
+                    {canViewAgroCosts && (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                          Costo dosis
+                        </label>
+                        <div className="h-10 px-2.5 rounded-xl bg-white border border-stone-200 flex items-center justify-end text-sm font-extrabold text-[#5C1125] tabular-nums">
+                          {formatMoneyMXN(row.calculatedCost)}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -692,14 +723,16 @@ export const RiegoApplicationsView: React.FC = () => {
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-4 shrink-0">
-              <div className="sm:text-right">
-                <div className="text-xs text-[#d6be83] font-semibold">
-                  Costo total de dosis aplicadas
+              {canViewAgroCosts && (
+                <div className="sm:text-right">
+                  <div className="text-xs text-[#d6be83] font-semibold">
+                    Costo total de dosis aplicadas
+                  </div>
+                  <div className="text-2xl font-extrabold text-white tabular-nums">
+                    {formatMoneyMXN(totalCost)}
+                  </div>
                 </div>
-                <div className="text-2xl font-extrabold text-white tabular-nums">
-                  {formatMoneyMXN(totalCost)}
-                </div>
-              </div>
+              )}
 
               <button
                 type="submit"
@@ -728,7 +761,7 @@ export const RiegoApplicationsView: React.FC = () => {
             <h3 className="text-sm font-extrabold text-[#000000]">
               Historial de Riego ({filteredHistory.length})
             </h3>
-            {filteredHistory.length > 0 && (
+            {canViewAgroCosts && filteredHistory.length > 0 && (
               <span className="text-xs font-bold text-[#5C1125] tabular-nums">
                 &bull; Total: {formatMoneyMXN(historyTotalCost)}
               </span>
@@ -798,8 +831,14 @@ export const RiegoApplicationsView: React.FC = () => {
                   <th className="py-3 pl-5 pr-3 whitespace-nowrap">Fecha</th>
                   <th className="py-3 px-3 whitespace-nowrap">Módulo</th>
                   <th className="py-3 px-3 whitespace-nowrap">Tipo de aplicación</th>
-                  <th className="py-3 px-3 min-w-[280px]">Productos, Objetivo y Costo de Dosis</th>
-                  <th className="py-3 px-3 text-right whitespace-nowrap">Costo Total</th>
+                  <th className="py-3 px-3 min-w-[280px]">
+                    {canViewAgroCosts
+                      ? 'Productos, Objetivo y Costo de Dosis'
+                      : 'Productos, Dosis y Objetivo'}
+                  </th>
+                  {canViewAgroCosts && (
+                    <th className="py-3 px-3 text-right whitespace-nowrap">Costo Total</th>
+                  )}
                   <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap">Acciones</th>
                 </tr>
               </thead>
@@ -846,9 +885,11 @@ export const RiegoApplicationsView: React.FC = () => {
                                 </span>
                               )}
                             </div>
-                            <span className="font-extrabold text-[#535B28] tabular-nums">
-                              {formatMoneyMXN(r.calculatedCost)}
-                            </span>
+                            {canViewAgroCosts && (
+                              <span className="font-extrabold text-[#535B28] tabular-nums">
+                                {formatMoneyMXN(r.calculatedCost)}
+                              </span>
+                            )}
                           </div>
                         ))}
                         {rec.notes && (
@@ -856,9 +897,11 @@ export const RiegoApplicationsView: React.FC = () => {
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-right font-extrabold text-[#5C1125] tabular-nums whitespace-nowrap">
-                      {formatMoneyMXN(rec.totalCost)}
-                    </td>
+                    {canViewAgroCosts && (
+                      <td className="py-3 px-3 text-right font-extrabold text-[#5C1125] tabular-nums whitespace-nowrap">
+                        {formatMoneyMXN(rec.totalCost)}
+                      </td>
+                    )}
                     <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
                       {confirmDeleteId === rec.id ? (
                         <div className="inline-flex items-center gap-1.5 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
@@ -907,11 +950,13 @@ export const RiegoApplicationsView: React.FC = () => {
         )}
       </div>
 
-      {/* Shared Linked Agrochemicals & Fertilizers Catalog */}
-      <AgrochemicalsCatalogPanel
-        isOpen={showCatalog}
-        onClose={() => setShowCatalog(false)}
-      />
+      {/* Shared Linked Agrochemicals & Fertilizers Catalog (Admin / Cost roles only) */}
+      {canViewAgroCosts && (
+        <AgrochemicalsCatalogPanel
+          isOpen={showCatalog}
+          onClose={() => setShowCatalog(false)}
+        />
+      )}
     </div>
   );
 };

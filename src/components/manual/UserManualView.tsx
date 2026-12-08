@@ -10,23 +10,65 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
+import { useGreenhouse } from '../../context/GreenhouseContext';
+import { getUserRoleDisplayInfo, hasFullAccess } from '../../types/greenhouse';
+import { exportClientUpdateGuidePdf } from '../../utils/exportReports';
 import { MANUAL_CHAPTERS, MANUAL_FAQS, MANUAL_META, ManualChapter } from './manualData';
 import { generateUserManualPdf } from './manualPdfGenerator';
 
 export const UserManualView: React.FC = () => {
+  const { currentUser, activeRole, canAccessModule } = useGreenhouse();
   const [selectedChapterId, setSelectedChapterId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [exportFeedback, setExportFeedback] = useState<string | null>(null);
 
+  const isAdmin = hasFullAccess(currentUser) || activeRole === 'admin';
+  const roleInfo = getUserRoleDisplayInfo(currentUser);
+
+  const allowedChapters = useMemo<ManualChapter[]>(() => {
+    if (isAdmin) return MANUAL_CHAPTERS;
+
+    const allowedIds = new Set<string>(['introduccion', 'faq-soporte']);
+    if (activeRole === 'pos' || canAccessModule('pos_caja')) {
+      allowedIds.add('pos');
+    }
+    if (
+      activeRole === 'pos' ||
+      activeRole === 'ventas' ||
+      canAccessModule('ventas_operacion') ||
+      canAccessModule('resumen_ventas')
+    ) {
+      allowedIds.add('ventas-cobranza');
+    }
+    if (
+      activeRole === 'bitacora' ||
+      canAccessModule('bitacora') ||
+      canAccessModule('aplicaciones_foliares')
+    ) {
+      allowedIds.add('produccion-campo');
+    }
+    if (
+      canAccessModule('admin_insumos') ||
+      canAccessModule('admin_lista_precios') ||
+      canAccessModule('admin_pagos') ||
+      canAccessModule('admin_proveedores') ||
+      canAccessModule('admin_costos')
+    ) {
+      allowedIds.add('administracion-finanzas');
+    }
+
+    return MANUAL_CHAPTERS.filter((ch) => allowedIds.has(ch.id));
+  }, [isAdmin, activeRole, canAccessModule]);
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredChapters = useMemo<ManualChapter[]>(() => {
     const base =
       selectedChapterId === 'all'
-        ? MANUAL_CHAPTERS
-        : MANUAL_CHAPTERS.filter((ch) => ch.id === selectedChapterId);
+        ? allowedChapters
+        : allowedChapters.filter((ch) => ch.id === selectedChapterId);
 
     if (!normalizedQuery) return base;
 
@@ -67,7 +109,7 @@ export const UserManualView: React.FC = () => {
         return { ...ch, subsections: matchedSubs };
       })
       .filter((item): item is ManualChapter => item !== null);
-  }, [selectedChapterId, normalizedQuery]);
+  }, [selectedChapterId, normalizedQuery, allowedChapters]);
 
   const filteredFaqs = useMemo(() => {
     if (!normalizedQuery) return MANUAL_FAQS;
@@ -82,7 +124,7 @@ export const UserManualView: React.FC = () => {
   const currentChapterIndex =
     selectedChapterId === 'all'
       ? -1
-      : MANUAL_CHAPTERS.findIndex((c) => c.id === selectedChapterId);
+      : allowedChapters.findIndex((c) => c.id === selectedChapterId);
 
   const handleDownloadPdf = async () => {
     if (isExportingPdf) return;
@@ -143,20 +185,41 @@ export const UserManualView: React.FC = () => {
               </div>
             </div>
 
-            {/* Single Primary Action */}
+            {/* Primary Actions (Admin gets complete manual + client guide PDF) */}
             <div className="flex flex-col items-start lg:items-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={isExportingPdf}
-                className="inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Download className="w-4 h-4 text-[#C3A25D]" />
-                <span>{isExportingPdf ? 'Generando PDF...' : 'Descargar PDF Completo'}</span>
-              </button>
-              <span className="text-xs text-stone-500">
-                Formato Carta con portada, logotipo e índice
-              </span>
+              {isAdmin ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDownloadPdf}
+                    disabled={isExportingPdf}
+                    className="inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-4 h-4 text-[#C3A25D]" />
+                    <span>{isExportingPdf ? 'Generando PDF...' : 'Descargar PDF Completo'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      exportClientUpdateGuidePdf();
+                      setExportFeedback('Guía de Roles, Pagos y Alta de Empleados (PDF) descargada.');
+                      window.setTimeout(() => setExportFeedback(null), 5000);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#f2ebd9] border border-[#C3A25D]/60 text-[#5C1125] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#535B28]" />
+                    <span>Guía Roles y Alta de Empleados (PDF)</span>
+                  </button>
+                  <span className="text-xs text-stone-500">
+                    Formato Carta con portada, logotipo e índice
+                  </span>
+                </>
+              ) : (
+                <div className="px-4 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-xs text-stone-700">
+                  <span className="font-bold text-[#5C1125] block">{roleInfo.label}</span>
+                  <span>Mostrando solo las guías correspondientes a tus módulos.</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -223,8 +286,10 @@ export const UserManualView: React.FC = () => {
             onChange={(e) => handleSelectChapter(e.target.value)}
             className="w-full px-3.5 py-2.5 bg-white border border-stone-200 rounded-xl text-sm font-medium text-stone-800 focus:outline-none focus:border-[#5C1125]"
           >
-            <option value="all">Ver todos los capítulos (01–10)</option>
-            {MANUAL_CHAPTERS.map((ch) => (
+            <option value="all">
+              Ver todos mis capítulos ({allowedChapters.length})
+            </option>
+            {allowedChapters.map((ch) => (
               <option key={ch.id} value={ch.id}>
                 {ch.number}. {ch.shortTitle}
               </option>
@@ -254,10 +319,12 @@ export const UserManualView: React.FC = () => {
                   : 'text-stone-700 hover:bg-[#FAF8F5] hover:text-[#5C1125]'
               }`}
             >
-              Documento completo (01–10)
+              {isAdmin
+                ? 'Documento completo (01–10)'
+                : `Ver todas mis guías (${allowedChapters.length})`}
             </button>
 
-            {MANUAL_CHAPTERS.map((ch) => {
+            {allowedChapters.map((ch) => {
               const isActive = selectedChapterId === ch.id;
               return (
                 <button
@@ -481,28 +548,28 @@ export const UserManualView: React.FC = () => {
               {currentChapterIndex > 0 ? (
                 <button
                   type="button"
-                  onClick={() => handleSelectChapter(MANUAL_CHAPTERS[currentChapterIndex - 1].id)}
+                  onClick={() => handleSelectChapter(allowedChapters[currentChapterIndex - 1].id)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-stone-200 hover:border-[#5C1125] text-xs font-semibold text-stone-700 hover:text-[#5C1125] transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>
-                    {MANUAL_CHAPTERS[currentChapterIndex - 1].number}.{' '}
-                    {MANUAL_CHAPTERS[currentChapterIndex - 1].shortTitle}
+                    {allowedChapters[currentChapterIndex - 1].number}.{' '}
+                    {allowedChapters[currentChapterIndex - 1].shortTitle}
                   </span>
                 </button>
               ) : (
                 <div />
               )}
 
-              {currentChapterIndex < MANUAL_CHAPTERS.length - 1 ? (
+              {currentChapterIndex < allowedChapters.length - 1 ? (
                 <button
                   type="button"
-                  onClick={() => handleSelectChapter(MANUAL_CHAPTERS[currentChapterIndex + 1].id)}
+                  onClick={() => handleSelectChapter(allowedChapters[currentChapterIndex + 1].id)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-stone-200 hover:border-[#5C1125] text-xs font-semibold text-stone-700 hover:text-[#5C1125] transition-colors cursor-pointer"
                 >
                   <span>
-                    {MANUAL_CHAPTERS[currentChapterIndex + 1].number}.{' '}
-                    {MANUAL_CHAPTERS[currentChapterIndex + 1].shortTitle}
+                    {allowedChapters[currentChapterIndex + 1].number}.{' '}
+                    {allowedChapters[currentChapterIndex + 1].shortTitle}
                   </span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -512,7 +579,7 @@ export const UserManualView: React.FC = () => {
                   onClick={() => handleSelectChapter('all')}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-stone-200 hover:border-[#5C1125] text-xs font-semibold text-stone-700 hover:text-[#5C1125] transition-colors cursor-pointer"
                 >
-                  <span>Ver documento completo</span>
+                  <span>Ver mis capítulos</span>
                 </button>
               )}
             </div>

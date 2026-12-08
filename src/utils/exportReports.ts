@@ -3286,6 +3286,300 @@ export function exportEmployeeAdjustmentsPdf(
   doc.save(`AromaFlower_Incidencias_Empleados_${todayIso()}.pdf`);
 }
 
+// =========================================================================
+// COMPROBANTE INDIVIDUAL DE ABONO / PAGO DE CLIENTE (PDF)
+// =========================================================================
+
+export function exportClientPaymentReceiptPdf(
+  payment: ClientPayment,
+  client?: SalesClient
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const fmtMoney = (n: number) =>
+    `$${Number(n || 0).toLocaleString('es-MX', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  const methodLabel =
+    payment.paymentMethod === 'efectivo'
+      ? 'Efectivo'
+      : payment.paymentMethod === 'deposito'
+      ? 'Depósito Bancario'
+      : 'Transferencia SPEI';
+  const typeLabel =
+    payment.paymentType === 'pago_total' ? 'PAGO TOTAL DE SALDO' : 'ABONO PARCIAL A CUENTA';
+
+  addPdfHeader(
+    doc,
+    'Comprobante de Abono / Pago de Cliente',
+    `Folio de Recibo: ${payment.id.toUpperCase()} • Fecha: ${payment.paymentDate}`
+  );
+
+  let y = 36;
+  doc.setFillColor(...CREAM);
+  doc.setDrawColor(195, 162, 93);
+  doc.roundedRect(14, y, pageWidth - 28, 28, 3, 3, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(...BURGUNDY);
+  doc.text(typeLabel, 20, y + 8);
+
+  doc.setFontSize(20);
+  doc.setTextColor(...OLIVE);
+  doc.text(`${fmtMoney(payment.amount)} MXN`, pageWidth - 20, y + 12, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(...BLACK);
+  doc.text(`Cliente: ${payment.clientName || client?.name || 'Cliente'}`, 20, y + 16);
+  if (client?.phone) {
+    doc.text(`Teléfono: ${client.phone}`, 20, y + 22);
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(...BURGUNDY);
+  doc.text(
+    `Saldo restante después del pago: ${fmtMoney(payment.balanceAfter)}`,
+    pageWidth - 20,
+    y + 22,
+    { align: 'right' }
+  );
+
+  y += 36;
+  autoTable(doc, {
+    startY: y,
+    head: [['Concepto', 'Detalle del Movimiento']],
+    body: [
+      ['Fecha de pago', payment.paymentDate],
+      ['Cliente', payment.clientName || client?.name || '—'],
+      ['Tipo de movimiento', payment.paymentType === 'pago_total' ? 'Pago Total' : 'Abono Parcial'],
+      ['Método de pago', methodLabel],
+      ['Aplicación a nota(s)', payment.remissionFolio || 'Saldo general del cliente'],
+      ['Referencia / Folio', payment.reference || 'Sin referencia adicional'],
+      ['Monto recibido', `${fmtMoney(payment.amount)} MXN`],
+      ['Saldo pendiente restante', `${fmtMoney(payment.balanceAfter)} MXN`],
+      ['Observaciones', payment.notes || 'Pago registrado en Aroma Flower'],
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: BURGUNDY, textColor: 255, fontSize: 9 },
+    alternateRowStyles: { fillColor: CREAM },
+    styles: { fontSize: 9, cellPadding: 3 },
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } },
+  });
+
+  const finalY = ((doc as any).lastAutoTable?.finalY || y + 80) + 18;
+  doc.setDrawColor(160, 160, 160);
+  doc.line(25, finalY, 90, finalY);
+  doc.line(pageWidth - 90, finalY, pageWidth - 25, finalY);
+  doc.setFontSize(8.5);
+  doc.setTextColor(90, 90, 90);
+  doc.text('Recibió (Aroma Flower)', 57.5, finalY + 5, { align: 'center' });
+  doc.text('Entregó (Cliente)', pageWidth - 57.5, finalY + 5, { align: 'center' });
+
+  addPdfPageFooters(doc);
+  const safeClient = (payment.clientName || 'Cliente').replace(/[^a-zA-Z0-9_-]/g, '_');
+  doc.save(`AromaFlower_Comprobante_Abono_${safeClient}_${payment.paymentDate || todayIso()}.pdf`);
+}
+
+// =========================================================================
+// GUÍA PARA EL CLIENTE: REPORTE DE CAMBIOS, ROLES Y ALTA DE EMPLEADOS (PDF)
+// =========================================================================
+
+export function buildClientUpdateGuidePdfDoc(): jsPDF {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 14;
+  const maxWidth = pageWidth - margin * 2;
+
+  const ensureSpace = (currentY: number, needed: number): number => {
+    const pageHeight = doc.internal.pageSize.getHeight();
+    if (currentY + needed > pageHeight - 16) {
+      doc.addPage();
+      addPdfHeader(
+        doc,
+        'Guía de Actualización, Roles y Alta de Empleados',
+        'Aroma Flower • Manual Rápido para Administración y Operación'
+      );
+      return 34;
+    }
+    return currentY;
+  };
+
+  const addSectionTitle = (y: number, num: string, title: string): number => {
+    const nextY = ensureSpace(y, 16);
+    doc.setFillColor(...BURGUNDY);
+    doc.roundedRect(margin, nextY, maxWidth, 8.5, 1.5, 1.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text(`${num}. ${title}`, margin + 3.5, nextY + 5.8);
+    return nextY + 12.5;
+  };
+
+  const addSubHeading = (y: number, text: string): number => {
+    const nextY = ensureSpace(y, 10);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...OLIVE);
+    doc.text(text, margin, nextY);
+    return nextY + 5;
+  };
+
+  const addParagraph = (y: number, text: string): number => {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(...BLACK);
+    const lines = doc.splitTextToSize(text, maxWidth);
+    const nextY = ensureSpace(y, lines.length * 4.4 + 2);
+    doc.text(lines, margin, nextY);
+    return nextY + lines.length * 4.4 + 2.2;
+  };
+
+  const addBullet = (y: number, boldPrefix: string, text: string): number => {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.7);
+    doc.setTextColor(...BLACK);
+    const fullText = `• ${boldPrefix ? `${boldPrefix}: ` : ''}${text}`;
+    const lines = doc.splitTextToSize(fullText, maxWidth - 3);
+    const nextY = ensureSpace(y, lines.length * 4.3 + 1.5);
+    doc.text(lines, margin + 2, nextY);
+    return nextY + lines.length * 4.3 + 1.4;
+  };
+
+  addPdfHeader(
+    doc,
+    'Reporte de Cambios e Instrucciones para el Cliente',
+    'Pagos Parciales, Nuevo Flujo Rol POS, Permisos por Rol y Alta de Empleados'
+  );
+
+  let y = 34;
+
+  // SECCIÓN 1: REPORTE DE CAMBIOS
+  y = addSectionTitle(y, '1', 'Reporte de Cambios Realizados en el Sistema');
+  y = addBullet(
+    y,
+    'Pagos parciales y anticipos directos en el POS (Caja)',
+    'Al cobrar a Crédito en el POS ahora se puede capturar un Anticipo / Pago Parcial (en Efectivo o Tarjeta/SPEI), dejando automáticamente el saldo restante en Cuentas por Cobrar. Si se escribe un cliente nuevo en una venta a crédito, el sistema lo registra automáticamente en el catálogo para que nunca quede un adeudo suelto.'
+  );
+  y = addBullet(
+    y,
+    'Cobro rápido de abonos dentro del POS',
+    'Se agregó el botón "Abonos" en la barra superior del POS (con contador de clientes con saldo pendiente) para registrar abonos parciales o pagos totales sin salir de caja, con descarga inmediata de Comprobante PDF y envío por WhatsApp.'
+  );
+  y = addBullet(
+    y,
+    'Aplicación automática a notas más antiguas (FIFO) y Comprobante PDF',
+    'Al registrar un "Abono a saldo general" (tanto en POS como en Ventas -> Cuentas por Cobrar), el sistema ahora salda automáticamente las notas pendientes de la más antigua a la más reciente, manteniendo al día el estatus (Pagado / Parcial / Pendiente) y permitiendo imprimir Comprobante PDF de cada abono.'
+  );
+  y = addBullet(
+    y,
+    'Nuevo flujo del Rol POS (Entrada directa a Caja + Botón a Dashboard)',
+    'Los usuarios con Rol POS ahora entran directamente a la pantalla del POS (catálogo de productos y calculadora de cobro). Cuando requieran revisar sus otros módulos permitidos, solo presionan el botón "Mi Dashboard" en la barra superior para navegar por Ventas/Cobranza, Inventario y Resumen Histórico, y pueden regresar al POS en 1 clic.'
+  );
+  y = addBullet(
+    y,
+    'Blindaje de permisos y módulos por rol',
+    'Se limpiaron los accesos de cada rol: en Bitácora se ocultaron los precios de compra, costos de dosis y edición del catálogo de precios de agroquímicos (los costos siguen calculándose internamente para Administración) y se eliminó la duplicidad en el menú; en Ventas y POS el apartado de Inventario abre directo en consulta de stock disponible; y el Manual del Usuario muestra los capítulos correspondientes a cada rol.'
+  );
+  y = addBullet(
+    y,
+    'Asignación directa de los 4 roles desde Empleados',
+    'Al dar de alta un empleado en el módulo Empleados y activar sus credenciales, ahora se puede elegir directamente entre Rol Admin, Rol Ventas, Rol POS, Rol Bitácora o Personalizado y enviarle sus accesos por WhatsApp.'
+  );
+
+  // SECCIÓN 2: TABLA DE ROLES Y PERMISOS
+  y = addSectionTitle(y, '2', 'Resumen de Permisos y Módulos por Cada Rol');
+  y = ensureSpace(y, 46);
+  autoTable(doc, {
+    startY: y,
+    head: [['Rol', 'Pantalla de Inicio', 'Módulos Autorizados', 'Restricciones Aplicadas']],
+    body: [
+      [
+        'Admin\n(Acceso Total)',
+        'Selector de 4 roles /\nPanel Admin',
+        'Todos los módulos administrativos, operativos, POS, Ventas, Bitácora, Manual y Base de Datos.',
+        'Ninguna. Control total de usuarios, precios, costos, nómina y reportes.',
+      ],
+      [
+        'POS\n(Caja + Dashboard)',
+        'Directo al POS\n(Productos y Calculadora)',
+        'POS (Caja y Abonos), botón "Mi Dashboard" -> Ventas/Remisiones/Cobranza, Consulta de Inventario, Histórico, Manual y Mi Perfil.',
+        'Sin acceso a Nómina, Costos, Proveedores, Empleados, Despensa, Bitácora ni Panel Admin.',
+      ],
+      [
+        'Ventas',
+        'Ventas, Remisiones\ny Cobranza',
+        'Ventas/Remisiones/Cobranza, Consulta de Inventario disponible, Resumen Histórico, Manual y Mi Perfil.',
+        'Sin acceso a POS independiente ni a módulos administrativos o de Bitácora.',
+      ],
+      [
+        'Bitácora',
+        'Bitácora de\nOperaciones Agrícolas',
+        'Bitácora (Labores culturales, Aplicaciones Foliares, Riego, Monitoreo en Croquis, Control de Producción en Sacos), Manual y Mi Perfil.',
+        'Sin acceso a precios/costos de agroquímicos ni a Ventas, POS o Administración.',
+      ],
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: BURGUNDY, textColor: 255, fontSize: 8.2 },
+    alternateRowStyles: { fillColor: CREAM },
+    styles: { fontSize: 7.8, cellPadding: 2.2, valign: 'top' },
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 28 }, 1: { cellWidth: 34 } },
+  });
+  y = ((doc as any).lastAutoTable?.finalY || y + 48) + 6;
+
+  // SECCIÓN 3: INSTRUCCIONES SENCILLAS PARA EL CLIENTE
+  y = addSectionTitle(y, '3', 'Instrucciones Sencillas de Uso');
+
+  y = addSubHeading(y, 'A) Cómo usar el Rol POS (Entrada directa y navegación a su Dashboard)');
+  y = addBullet(y, 'Paso 1', 'El cajero inicia sesión con su usuario y contraseña y entra inmediatamente al POS (productos a la izquierda, ticket y calculadora a la derecha).');
+  y = addBullet(y, 'Paso 2', 'Para cobrar una venta normal, toca los productos, elige Efectivo o Tarjeta/SPEI y presiona Cobrar.');
+  y = addBullet(y, 'Paso 3', 'Si necesita consultar remisiones, estados de cuenta de clientes o inventario disponible, presiona el botón "Mi Dashboard" en la barra superior del POS.');
+  y = addBullet(y, 'Paso 4', 'Dentro del Dashboard verá únicamente sus módulos permitidos en el menú lateral. Para volver a cobrar, solo hace clic en "Abrir POS (Caja)" arriba del menú.');
+
+  y = addSubHeading(y, 'B) Cómo registrar pagos parciales y abonos de clientes');
+  y = addBullet(y, 'Venta con pago parcial desde el POS', 'Agrega los productos, selecciona al cliente (o escribe su nombre si es nuevo), elige la forma de pago "Crédito", escribe el monto recibido en "Anticipo / Pago Parcial ($)" y presiona Cobrar. El sistema cobra el anticipo y envía el saldo restante automáticamente a Cuentas por Cobrar.');
+  y = addBullet(y, 'Recibir un abono rápido desde el POS', 'En la barra superior del POS haz clic en "Abonos", selecciona al cliente, elige "Abono a Cuenta" (pago parcial) o "Pago Total", captura el monto, método de pago y referencia, y presiona "Registrar Abono". Al instante podrás descargar el Comprobante en PDF o enviarlo por WhatsApp.');
+  y = addBullet(y, 'Desde Cuentas por Cobrar (Ventas o Admin)', 'Entra a Ventas, Remisiones y Cobranza -> pestaña 4. Cuentas por Cobrar -> selecciona al cliente -> en el formulario derecho elige si aplicas el pago a una nota específica o a saldo general (se descontará automáticamente de la nota más antigua a la más reciente) y presiona "Registrar Pago y Actualizar Saldo". En el historial inferior puedes descargar el Comprobante PDF de cada abono.');
+
+  // SECCIÓN 4: GUÍA PASO A PASO PARA DAR DE ALTA UN EMPLEADO Y ASIGNARLE SU ROL
+  y = addSectionTitle(y, '4', 'Cómo Dar de Alta un Empleado y Asignarle su Respectivo Rol');
+
+  y = addParagraph(
+    y,
+    'Existen dos formas rápidas para dar de alta personal en Aroma Flower. Usa la Opción 1 para cualquier trabajador de nómina (con o sin acceso al sistema), o la Opción 2 si solo deseas crear o ajustar una credencial de acceso.'
+  );
+
+  y = addSubHeading(y, 'Opción 1 (Recomendada): Desde el módulo "Empleados" (alta completa + rol en un solo paso)');
+  y = addBullet(y, 'Paso 1', 'Inicia sesión con tu cuenta Admin y en el menú lateral entra al módulo "Empleados".');
+  y = addBullet(y, 'Paso 2', 'En el formulario "Registrar Nuevo Empleado" captura sus datos generales: Nombre completo, Equipo/Área (ej. AARON, EMPAQUE, VENTAS), Puesto, Teléfono (WhatsApp), Sueldo Semanal, Bono de Asistencia (si aplica) y Fecha de Ingreso.');
+  y = addBullet(y, 'Paso 3', 'Si el empleado va a usar el sistema en celular, tablet o computadora, activa la casilla "Crear / Editar Credenciales de Acceso". (Si es trabajador de campo que solo cobra nómina y no usa la app, déjala desactivada y pasa directo al Paso 6.)');
+  y = addBullet(y, 'Paso 4', 'Verifica o personaliza su "Usuario de Acceso" y su "Contraseña" (puedes usar el botón "Generar clave" para crear una contraseña segura automáticamente).');
+  y = addBullet(y, 'Paso 5', 'En "Rol de Acceso", selecciona el botón del rol que le corresponde: Rol Admin (acceso total), Rol Ventas (remisiones, cobranza e inventario), Rol POS (entra directo a caja + botón a su dashboard), Rol Bitácora (labores, foliares, riego, monitoreo y sacos) o Personalizado (si quieres marcar casillas específicas).');
+  y = addBullet(y, 'Paso 6', 'Haz clic en "Guardar Empleado". El sistema lo guarda en nómina, activa su cuenta en la nube y te muestra una ventana lista para enviarle su usuario, contraseña y enlace de acceso directamente por WhatsApp en un clic.');
+
+  y = addSubHeading(y, 'Opción 2: Crear o cambiar el rol de un usuario desde "Panel Admin & Usuarios"');
+  y = addBullet(y, 'Paso 1', 'Entra a "Panel Admin & Usuarios" en el menú lateral.');
+  y = addBullet(y, 'Paso 2', 'Para un usuario nuevo, llena Nombre Completo, Usuario y Contraseña en "Nueva Credencial de Acceso". Para cambiar el rol de alguien que ya existe, búscalo en la lista de la derecha y presiona "Editar".');
+  y = addBullet(y, 'Paso 3', 'Haz clic en el rol deseado: Rol Admin, Rol Ventas, Rol POS, Rol Bitácora o Personalizado (marcando exactamente los módulos permitidos).');
+  y = addBullet(y, 'Paso 4', 'Asegúrate de que la casilla "Usuario activo" esté marcada y presiona "Guardar Credencial" o "Actualizar Usuario". Los cambios de rol aplican de inmediato al volver a iniciar sesión.');
+
+  y = addSubHeading(y, 'Recomendación de seguridad al dar de baja un empleado');
+  y = addParagraph(
+    y,
+    'Cuando un empleado deja de laborar en la empresa, solo entra a Empleados, busca su tarjeta y presiona "Dar de Baja". El sistema conserva su historial de nómina para auditoría, pero desactiva automáticamente su acceso para que ya no pueda iniciar sesión.'
+  );
+
+  addPdfPageFooters(doc);
+  return doc;
+}
+
+export function exportClientUpdateGuidePdf() {
+  const doc = buildClientUpdateGuidePdfDoc();
+  doc.save(`AromaFlower_Guia_Cambios_Roles_y_Empleados_${todayIso()}.pdf`);
+}
+
+
 
 
 

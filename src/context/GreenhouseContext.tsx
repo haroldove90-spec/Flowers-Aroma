@@ -2757,6 +2757,10 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!user) return 'produccion_dia';
     if (hasFullAccess(user)) return 'admin_panel';
     const allowed = getAllowedModulesForUser(user);
+    const roleInfo = getUserRoleDisplayInfo(user);
+    if (roleInfo.roleId === 'pos' && allowed.includes('pos_caja')) {
+      return 'pos_caja';
+    }
     return allowed[0] || 'mi_perfil';
   };
 
@@ -2767,7 +2771,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (info.roleId === 'bitacora') return 'bitacora';
     if (info.roleId === 'ventas') return 'ventas';
     const allowed = getAllowedModulesForUser(user);
-    if (allowed.length === 1 && allowed[0] === 'pos_caja') {
+    if (allowed.includes('pos_caja') && allowed[0] === 'pos_caja') {
       return 'pos';
     }
     if (allowed.includes('bitacora') && !allowed.includes('ventas_operacion')) {
@@ -3151,11 +3155,18 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const totalCreditCharges = nextNotes
       .filter((n) => n.clientId === clientId)
       .reduce((acc, n) => acc + Math.max(0, Number(n.totalAmount || 0) - Number(n.paidAmount || 0)), 0);
-    // Note: payments that specify a remissionNoteId already updated that note's paidAmount,
-    // while general account payments (no remissionNoteId) deduct from overall client balance.
+    // Payments with remissionNoteId (single note or 'fifo:...') already updated note paidAmount.
+    // Only unallocated general payments or FIFO residual ('|rem:X') deduct directly from client balance.
     const generalPayments = nextPayments
-      .filter((p) => p.clientId === clientId && !p.remissionNoteId)
-      .reduce((acc, p) => acc + Number(p.amount || 0), 0);
+      .filter((p) => p.clientId === clientId)
+      .reduce((acc, p) => {
+        if (!p.remissionNoteId) return acc + Number(p.amount || 0);
+        if (p.remissionNoteId.startsWith('fifo:')) {
+          const remMatch = p.remissionNoteId.match(/\|rem:([0-9.]+)/);
+          return acc + (remMatch ? Number(remMatch[1] || 0) : 0);
+        }
+        return acc;
+      }, 0);
     const computedBalance = Math.max(0, Number((totalCreditCharges - generalPayments).toFixed(2)));
     const updatedClient: SalesClient = {
       ...client,
@@ -3314,16 +3325,19 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const addClientPayment = async (
     input: Omit<ClientPayment, 'id' | 'balanceAfter' | 'createdAt' | 'updatedAt'>
   ): Promise<{ ok: boolean; entry?: ClientPayment; error?: string; cloudSynced?: boolean; cloudError?: string }> => {
-    const amt = Number(input.amount || 0);
+    const amt = Number(Number(input.amount || 0).toFixed(2));
     if (amt <= 0) return { ok: false, error: 'El monto del pago debe ser mayor a $0.' };
     const client = salesClients.find((c) => c.id === input.clientId);
     if (!client) return { ok: false, error: 'Cliente no encontrado.' };
 
     const now = new Date().toISOString();
     let nextNotes = [...remissionNotes];
+    let resolvedRemissionNoteId = input.remissionNoteId || undefined;
+    let resolvedRemissionFolio = input.remissionFolio || undefined;
+    const modifiedNotes: RemissionNote[] = [];
 
-    // Apply payment to a specific note or FIFO across client's pending notes
     if (input.remissionNoteId) {
+      // Apply payment to a specific note
       const targetNote = nextNotes.find((n) => n.id === input.remissionNoteId);
       if (targetNote) {
         const newPaid = Math.min(targetNote.totalAmount, Number((targetNote.paidAmount + amt).toFixed(2)));
@@ -3336,38 +3350,105 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           updatedAt: now,
         };
         nextNotes = nextNotes.map((n) => (n.id === updatedNote.id ? updatedNote : n));
-        setRemissionNotes(nextNotes);
-        saveState('remission_notes', nextNotes);
-        await pushUpsertToSupabase('remission_notes', mapRemissionNoteToDb(updatedNote));
+        modifiedNotes.push(updatedNote);
+        if (!resolvedRemissionFolio) resolvedRemissionFolio = updatedNote.folio;
+      }
+    } else {
+      // Apply general payment automatically FIFO across client's oldest unpaid/partial notes
+      const pendingNotes = nextNotes
+        .filter((n) => n.clientId === input.clientId && Number(n.balanceDue || 0) > 0.01)
+        .sort((a, b) => {
+          const dateCmp = (a.noteDate || '').localeCompare(b.noteDate || '');
+          if (dateCmp !== 0) return dateCmp;
+          return (a.createdAt || '').localeCompare(b.createdAt || '');
+        });
+
+      let remaining = amt;
+      const allocations: Array<{ noteId: string; folio: string; applied: number }> = [];
+
+      for (const note of pendingNotes) {
+        if (remaining <= 0.009) break;
+        const noteDue = Math.max(0, Number((note.totalAmount - note.paidAmount).toFixed(2)));
+        if (noteDue <= 0.009) continue;
+        const applied = Number(Math.min(remaining, noteDue).toFixed(2));
+        const newPaid = Number((note.paidAmount + applied).toFixed(2));
+        const newBal = Math.max(0, Number((note.totalAmount - newPaid).toFixed(2)));
+        const updatedNote: RemissionNote = {
+          ...note,
+          paidAmount: newPaid,
+          balanceDue: newBal,
+          paymentStatus: newBal <= 0.01 ? 'pagado' : newPaid > 0 ? 'parcial' : 'pendiente',
+          updatedAt: now,
+        };
+        nextNotes = nextNotes.map((n) => (n.id === updatedNote.id ? updatedNote : n));
+        modifiedNotes.push(updatedNote);
+        allocations.push({ noteId: note.id, folio: note.folio, applied });
+        remaining = Number(Math.max(0, remaining - applied).toFixed(2));
+      }
+
+      if (allocations.length > 0) {
+        const allocStr = allocations.map((a) => `${a.noteId}:${a.applied}`).join(',');
+        resolvedRemissionNoteId =
+          remaining > 0.01 ? `fifo:${allocStr}|rem:${remaining}` : `fifo:${allocStr}`;
+        resolvedRemissionFolio =
+          allocations.length === 1
+            ? allocations[0].folio
+            : `FIFO: ${allocations.map((a) => a.folio).join(', ')}`;
+      }
+    }
+
+    if (modifiedNotes.length > 0) {
+      setRemissionNotes(nextNotes);
+      saveState('remission_notes', nextNotes);
+      for (const mNote of modifiedNotes) {
+        await pushUpsertToSupabase('remission_notes', mapRemissionNoteToDb(mNote));
       }
     }
 
     const totalPendingNotes = nextNotes
       .filter((n) => n.clientId === input.clientId)
       .reduce((acc, n) => acc + Math.max(0, Number(n.totalAmount || 0) - Number(n.paidAmount || 0)), 0);
-    const generalPaymentsBefore = clientPayments
-      .filter((p) => p.clientId === input.clientId && !p.remissionNoteId)
-      .reduce((acc, p) => acc + Number(p.amount || 0), 0);
-    const addedGeneral = input.remissionNoteId ? 0 : amt;
-    const balanceAfter = Math.max(0, Number((totalPendingNotes - generalPaymentsBefore - addedGeneral).toFixed(2)));
 
-    const entry: ClientPayment = {
+    const previewPayment: ClientPayment = {
       ...input,
+      remissionNoteId: resolvedRemissionNoteId,
+      remissionFolio: resolvedRemissionFolio,
       id: `cpay-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       amount: amt,
-      balanceAfter,
+      balanceAfter: 0,
       createdAt: now,
       updatedAt: now,
     };
 
-    const nextPayments = [entry, ...clientPayments];
-    setClientPayments(nextPayments);
-    saveState('client_payments', nextPayments);
+    const nextPayments = [previewPayment, ...clientPayments];
+    const generalPaymentsTotal = nextPayments
+      .filter((p) => p.clientId === input.clientId)
+      .reduce((acc, p) => {
+        if (!p.remissionNoteId) return acc + Number(p.amount || 0);
+        if (p.remissionNoteId.startsWith('fifo:')) {
+          const remMatch = p.remissionNoteId.match(/\|rem:([0-9.]+)/);
+          return acc + (remMatch ? Number(remMatch[1] || 0) : 0);
+        }
+        return acc;
+      }, 0);
+
+    const balanceAfter = Math.max(0, Number((totalPendingNotes - generalPaymentsTotal).toFixed(2)));
+    const entry: ClientPayment = {
+      ...previewPayment,
+      balanceAfter,
+    };
+    const finalPayments = [entry, ...clientPayments];
+
+    setClientPayments(finalPayments);
+    saveState('client_payments', finalPayments);
 
     const cloudRes = await pushUpsertToSupabase('client_payments', mapClientPaymentToDb(entry));
-    await syncClientBalance(input.clientId, nextNotes, nextPayments);
+    await syncClientBalance(input.clientId, nextNotes, finalPayments);
 
-    addAuditLog('Cuentas por Cobrar', `${input.paymentType === 'pago_total' ? 'Pago total' : 'Abono'} de ${client.name}: $${amt.toLocaleString('es-MX')}`);
+    addAuditLog(
+      'Cuentas por Cobrar',
+      `${input.paymentType === 'pago_total' ? 'Pago total' : 'Abono'} de ${client.name}: $${amt.toLocaleString('es-MX')}`
+    );
     return { ok: true, entry, cloudSynced: cloudRes.ok, cloudError: cloudRes.error };
   };
 
@@ -3378,22 +3459,58 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     saveState('client_payments', nextPayments);
 
     let nextNotes = [...remissionNotes];
+    const revertedNotes: RemissionNote[] = [];
+
     if (target?.remissionNoteId) {
-      const note = nextNotes.find((n) => n.id === target.remissionNoteId);
-      if (note) {
-        const revertedPaid = Math.max(0, Number((note.paidAmount - target.amount).toFixed(2)));
-        const revertedBal = Math.max(0, Number((note.totalAmount - revertedPaid).toFixed(2)));
-        const updatedNote: RemissionNote = {
-          ...note,
-          paidAmount: revertedPaid,
-          balanceDue: revertedBal,
-          paymentStatus: revertedBal <= 0.01 ? 'pagado' : revertedPaid > 0 ? 'parcial' : 'pendiente',
-          updatedAt: new Date().toISOString(),
-        };
-        nextNotes = nextNotes.map((n) => (n.id === updatedNote.id ? updatedNote : n));
-        setRemissionNotes(nextNotes);
-        saveState('remission_notes', nextNotes);
-        await pushUpsertToSupabase('remission_notes', mapRemissionNoteToDb(updatedNote));
+      if (target.remissionNoteId.startsWith('fifo:')) {
+        const payload = target.remissionNoteId.slice(5).split('|')[0];
+        const pairs = payload
+          .split(',')
+          .map((item) => {
+            const sep = item.lastIndexOf(':');
+            if (sep <= 0) return null;
+            return { noteId: item.slice(0, sep), applied: Number(item.slice(sep + 1)) || 0 };
+          })
+          .filter(Boolean) as Array<{ noteId: string; applied: number }>;
+
+        for (const pair of pairs) {
+          const note = nextNotes.find((n) => n.id === pair.noteId);
+          if (!note || pair.applied <= 0) continue;
+          const revertedPaid = Math.max(0, Number((note.paidAmount - pair.applied).toFixed(2)));
+          const revertedBal = Math.max(0, Number((note.totalAmount - revertedPaid).toFixed(2)));
+          const updatedNote: RemissionNote = {
+            ...note,
+            paidAmount: revertedPaid,
+            balanceDue: revertedBal,
+            paymentStatus: revertedBal <= 0.01 ? 'pagado' : revertedPaid > 0 ? 'parcial' : 'pendiente',
+            updatedAt: new Date().toISOString(),
+          };
+          nextNotes = nextNotes.map((n) => (n.id === updatedNote.id ? updatedNote : n));
+          revertedNotes.push(updatedNote);
+        }
+      } else {
+        const note = nextNotes.find((n) => n.id === target.remissionNoteId);
+        if (note) {
+          const revertedPaid = Math.max(0, Number((note.paidAmount - target.amount).toFixed(2)));
+          const revertedBal = Math.max(0, Number((note.totalAmount - revertedPaid).toFixed(2)));
+          const updatedNote: RemissionNote = {
+            ...note,
+            paidAmount: revertedPaid,
+            balanceDue: revertedBal,
+            paymentStatus: revertedBal <= 0.01 ? 'pagado' : revertedPaid > 0 ? 'parcial' : 'pendiente',
+            updatedAt: new Date().toISOString(),
+          };
+          nextNotes = nextNotes.map((n) => (n.id === updatedNote.id ? updatedNote : n));
+          revertedNotes.push(updatedNote);
+        }
+      }
+    }
+
+    if (revertedNotes.length > 0) {
+      setRemissionNotes(nextNotes);
+      saveState('remission_notes', nextNotes);
+      for (const rNote of revertedNotes) {
+        await pushUpsertToSupabase('remission_notes', mapRemissionNoteToDb(rNote));
       }
     }
 

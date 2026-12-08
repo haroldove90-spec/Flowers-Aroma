@@ -7,6 +7,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
+import { hasFullAccess } from '../../types/greenhouse';
 import { buildUnifiedBitacoraProducts } from '../../utils/foliarCalculations';
 import { GeneralApplicationView } from './GeneralApplicationView';
 import { ParchoneoCalculatorView } from './ParchoneoCalculatorView';
@@ -22,10 +23,22 @@ interface FoliarApplicationsViewProps {
 export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
   embedded = false,
 }) => {
-  const { supplyItems, supplyPriceList, setActiveView, canAccessModule, foliarParchoneos } =
-    useGreenhouse();
+  const {
+    supplyItems,
+    supplyPriceList,
+    setActiveView,
+    canAccessModule,
+    foliarParchoneos,
+    currentUser,
+  } = useGreenhouse();
   const [subView, setSubView] = useState<FoliarSubView>('general');
   const [showCatalog, setShowCatalog] = useState(false);
+
+  const canViewAgroCosts =
+    hasFullAccess(currentUser) ||
+    canAccessModule('admin_costos') ||
+    canAccessModule('admin_lista_precios') ||
+    canAccessModule('admin_insumos');
 
   const agrochemicalCount = useMemo(
     () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList).length,
@@ -48,33 +61,45 @@ export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
                 Aplicaciones Foliares
               </h1>
               <p className="text-sm text-stone-600 mt-0.5">
-                Selecciona <strong>Aplicación General</strong> o <strong>Parchoneo</strong> para capturar productos, objetivo y costo de la dosis.
+                {canViewAgroCosts ? (
+                  <>
+                    Selecciona <strong>Aplicación General</strong> o <strong>Parchoneo</strong> para capturar productos, objetivo y costo de la dosis.
+                  </>
+                ) : (
+                  <>
+                    Selecciona <strong>Aplicación General</strong> o <strong>Parchoneo</strong> para capturar productos, dosis y objetivo fitosanitario.
+                  </>
+                )}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowCatalog(true)}
-              className="h-10 px-4 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 text-[#000000] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <FlaskConical className="w-4 h-4 text-[#535B28]" />
-              <span>Catálogo de Agroquímicos ({agrochemicalCount})</span>
-            </button>
+          {(canViewAgroCosts || (embedded && hasFullAccess(currentUser) && canAccessModule('aplicaciones_foliares'))) && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {canViewAgroCosts && (
+                <button
+                  type="button"
+                  onClick={() => setShowCatalog(true)}
+                  className="h-10 px-4 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 text-[#000000] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FlaskConical className="w-4 h-4 text-[#535B28]" />
+                  <span>Catálogo de Agroquímicos ({agrochemicalCount})</span>
+                </button>
+              )}
 
-            {embedded && canAccessModule('aplicaciones_foliares') && (
-              <button
-                type="button"
-                onClick={() => setActiveView('aplicaciones_foliares')}
-                className="h-10 px-3.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
-                title="Abrir Aplicaciones Foliares en vista completa"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-[#5C1125]" />
-                <span>Abrir módulo completo</span>
-              </button>
-            )}
-          </div>
+              {embedded && hasFullAccess(currentUser) && canAccessModule('aplicaciones_foliares') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveView('aplicaciones_foliares')}
+                  className="h-10 px-3.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
+                  title="Abrir Aplicaciones Foliares en vista completa"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#5C1125]" />
+                  <span>Abrir módulo completo</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Two Prominent Mode Selector Cards: Aplicación General & Parchoneo */}
@@ -110,7 +135,9 @@ export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
                   subView === 'general' ? 'text-[#e5d2a4]' : 'text-stone-500'
                 }`}
               >
-                Mezclas por Unidad de Producción (Santa Cruz, Saúl, Tlapizaco), dosis automática, objetivo y costo.
+                {canViewAgroCosts
+                  ? 'Mezclas por Unidad de Producción (Santa Cruz, Saúl, Tlapizaco), dosis automática, objetivo y costo.'
+                  : 'Mezclas por Unidad de Producción (Santa Cruz, Saúl, Tlapizaco), dosis automática y objetivo.'}
               </p>
             </div>
           </button>
@@ -155,7 +182,9 @@ export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
                   subView === 'parchoneo' ? 'text-[#e5d2a4]' : 'text-stone-500'
                 }`}
               >
-                Aplicación localizada por módulo y variedad con cálculo automático de dosis y costo.
+                {canViewAgroCosts
+                  ? 'Aplicación localizada por módulo y variedad con cálculo automático de dosis y costo.'
+                  : 'Aplicación localizada por módulo y variedad con cálculo automático de dosis exacta.'}
               </p>
             </div>
           </button>
@@ -165,11 +194,13 @@ export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
       {/* Active Sub-View Content */}
       {subView === 'general' ? <GeneralApplicationView /> : <ParchoneoCalculatorView />}
 
-      {/* Linked Agrochemicals Catalog Modal */}
-      <AgrochemicalsCatalogPanel
-        isOpen={showCatalog}
-        onClose={() => setShowCatalog(false)}
-      />
+      {/* Linked Agrochemicals Catalog Modal (Admin / Cost roles only) */}
+      {canViewAgroCosts && (
+        <AgrochemicalsCatalogPanel
+          isOpen={showCatalog}
+          onClose={() => setShowCatalog(false)}
+        />
+      )}
     </div>
   );
 };

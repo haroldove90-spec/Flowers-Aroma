@@ -26,7 +26,7 @@ import {
   Store,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
-import { UserRole } from '../../types/greenhouse';
+import { getUserRoleDisplayInfo, UserRole } from '../../types/greenhouse';
 
 interface BottomNavItem {
   id: string;
@@ -59,13 +59,16 @@ export const BottomBar: React.FC = () => {
   // Bottom navigation items according to current role & user permissions
   const getBottomItems = (): BottomNavItem[] => {
     if (!isFullAdmin) {
+      const roleInfo = getUserRoleDisplayInfo(currentUser);
       const restrictedPool: BottomNavItem[] = [
         { id: 'pos_caja', label: 'POS', icon: Store },
         { id: 'ventas_operacion', label: 'Ventas', icon: Truck },
-        { id: 'resumen_ventas', label: 'Histórico', icon: TrendingUp },
         { id: 'produccion_dia', label: 'Inventario', icon: PackageCheck },
+        { id: 'resumen_ventas', label: 'Histórico', icon: TrendingUp },
         { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
-        { id: 'aplicaciones_foliares', label: 'Foliares', icon: SprayCan },
+        ...(roleInfo.roleId === 'bitacora'
+          ? []
+          : [{ id: 'aplicaciones_foliares', label: 'Foliares', icon: SprayCan }]),
         { id: 'admin_insumos', label: 'Insumos', icon: Sprout },
         { id: 'admin_pagos', label: 'Nómina', icon: Wallet },
         { id: 'admin_proveedores', label: 'Provee.', icon: Building2 },
@@ -85,6 +88,14 @@ export const BottomBar: React.FC = () => {
           { id: 'ventas_operacion', label: 'Ventas', icon: Truck },
           { id: 'admin_pagos', label: 'Nómina', icon: Wallet },
         ];
+      case 'pos':
+        return [
+          { id: 'pos_caja', label: 'POS', icon: Store },
+          { id: 'ventas_operacion', label: 'Ventas', icon: Truck },
+          { id: 'produccion_dia', label: 'Inventario', icon: PackageCheck },
+          { id: 'resumen_ventas', label: 'Histórico', icon: TrendingUp },
+          { id: 'admin_panel', label: 'Admin', icon: ShieldCheck, switchRole: 'admin' as UserRole },
+        ];
       case 'ventas':
         return [
           { id: 'ventas_operacion', label: 'Ventas', icon: Truck },
@@ -100,7 +111,6 @@ export const BottomBar: React.FC = () => {
       case 'bitacora':
         return [
           { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
-          { id: 'aplicaciones_foliares', label: 'Foliares', icon: SprayCan },
           { id: 'mi_perfil', label: 'Perfil', icon: UserCog },
           ...(isFullAdmin
             ? [{ id: 'admin_panel', label: 'Admin', icon: ShieldCheck, switchRole: 'admin' as UserRole }]

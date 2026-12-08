@@ -64,7 +64,14 @@ export const ROLE_VENTAS_MODULES: AppModuleId[] = [
   'produccion_dia',
 ];
 
-export const ROLE_POS_ONLY_MODULES: AppModuleId[] = ['pos_caja'];
+export const ROLE_POS_MODULES: AppModuleId[] = [
+  'pos_caja',
+  'ventas_operacion',
+  'produccion_dia',
+  'resumen_ventas',
+];
+
+export const ROLE_POS_ONLY_MODULES: AppModuleId[] = [...ROLE_POS_MODULES];
 
 export const ROLE_BITACORA_MODULES: AppModuleId[] = [
   'bitacora',
@@ -80,6 +87,12 @@ export const DEFAULT_PRODUCTION_MODULES: AppModuleId[] = [
 ];
 
 export type EffectiveRoleId = 'admin' | 'ventas' | 'pos' | 'bitacora' | 'personalizado';
+
+export const hasFullAccess = (user: AppUser | null | undefined): boolean => {
+  if (!user) return false;
+  const mods = Array.isArray(user.allowedModules) ? user.allowedModules : [];
+  return user.role === 'admin' && mods.length === 0;
+};
 
 export const getUserRoleDisplayInfo = (
   user: AppUser | null | undefined
@@ -98,17 +111,25 @@ export const getUserRoleDisplayInfo = (
   if (isOnlyBitacora) {
     return { roleId: 'bitacora', label: 'Rol Bitácora', shortLabel: 'Bitácora' };
   }
-  const isOnlyPos =
-    effectiveMods.length === 1 && effectiveMods[0] === 'pos_caja';
-  if (isOnlyPos) {
-    return { roleId: 'pos', label: 'Rol POS (Independiente)', shortLabel: 'POS' };
+  const isPosRole =
+    effectiveMods.length > 0 &&
+    effectiveMods.includes('pos_caja') &&
+    effectiveMods.every(
+      (m) =>
+        m === 'pos_caja' ||
+        m === 'ventas_operacion' ||
+        m === 'resumen_ventas' ||
+        m === 'produccion_dia'
+    );
+  if (isPosRole) {
+    return { roleId: 'pos', label: 'Rol POS (Caja + Dashboard)', shortLabel: 'POS' };
   }
   const isOnlyVentas =
     effectiveMods.length > 0 &&
     effectiveMods.includes('ventas_operacion') &&
+    !effectiveMods.includes('pos_caja') &&
     effectiveMods.every(
       (m) =>
-        m === 'pos_caja' ||
         m === 'ventas_operacion' ||
         m === 'resumen_ventas' ||
         m === 'produccion_dia'
@@ -175,7 +196,7 @@ export const ROLES: RoleConfig[] = [
     id: 'pos',
     title: 'POS',
     shortTitle: 'POS',
-    badge: 'Punto de Venta Independiente • Caja y Tickets',
+    badge: 'Entrada Directa a Caja • Acceso a Dashboard POS',
     color: 'wine',
     iconName: 'Store',
     enabled: true,

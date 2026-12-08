@@ -24,7 +24,18 @@ import {
   Phone,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
-import { AppUser, AppUserRole, PayrollEmployee } from '../../types/greenhouse';
+import {
+  APP_MODULES_CONFIG,
+  AppModuleId,
+  AppUser,
+  AppUserRole,
+  DEFAULT_PRODUCTION_MODULES,
+  PayrollEmployee,
+  ROLE_BITACORA_MODULES,
+  ROLE_POS_MODULES,
+  ROLE_VENTAS_MODULES,
+  getUserRoleDisplayInfo,
+} from '../../types/greenhouse';
 import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
 import {
   exportEmployeesDirectoryExcel,
@@ -68,9 +79,11 @@ const buildWhatsAppMessage = (params: {
   username: string;
   password: string;
   role: AppUserRole;
+  roleLabel?: string;
   appUrl: string;
 }) => {
-  const roleLabel = params.role === 'admin' ? 'Administrador' : 'Producción y Ventas';
+  const roleLabel =
+    params.roleLabel || (params.role === 'admin' ? 'Administrador (Acceso Total)' : 'Operativo');
   return [
     `Hola *${params.fullName}*,`,
     `Tus credenciales de acceso al sistema *Aroma Flower* ya están activas:`,
@@ -80,7 +93,7 @@ const buildWhatsAppMessage = (params: {
     `🔑 *Contraseña:* ${params.password}`,
     `🏷️ *Rol:* ${roleLabel}`,
     ``,
-    `Al ingresar podrás consultar tus módulos y actualizar tu foto o datos en *Mi Perfil*.`,
+    `Al ingresar podrás consultar tus módulos autorizados y actualizar tu foto o datos en *Mi Perfil*.`,
   ].join('\n');
 };
 
@@ -117,6 +130,10 @@ export const EmployeesView: React.FC = () => {
   const [credUsername, setCredUsername] = useState('');
   const [credPassword, setCredPassword] = useState('');
   const [credRole, setCredRole] = useState<AppUserRole>('produccion');
+  const [credAccessMode, setCredAccessMode] = useState<
+    'full' | 'rol_ventas' | 'rol_pos' | 'rol_bitacora' | 'custom'
+  >('rol_bitacora');
+  const [credModules, setCredModules] = useState<AppModuleId[]>([...ROLE_BITACORA_MODULES]);
   const [showPass, setShowPass] = useState(false);
 
   // Filters & UI states
@@ -138,6 +155,7 @@ export const EmployeesView: React.FC = () => {
     username: string;
     password: string;
     role: AppUserRole;
+    roleLabel?: string;
   } | null>(null);
   const [waPhoneOverride, setWaPhoneOverride] = useState('');
   const [copiedWa, setCopiedWa] = useState(false);
@@ -197,6 +215,36 @@ export const EmployeesView: React.FC = () => {
     return appUsers.filter((u) => !linkedIds.has(u.id));
   }, [appUsers, payrollEmployees]);
 
+  const applyCredPreset = (
+    preset: 'full' | 'rol_ventas' | 'rol_pos' | 'rol_bitacora' | 'custom'
+  ) => {
+    setCredAccessMode(preset);
+    if (preset === 'full') {
+      setCredRole('admin');
+      setCredModules([]);
+    } else if (preset === 'rol_ventas') {
+      setCredRole('produccion');
+      setCredModules([...ROLE_VENTAS_MODULES]);
+    } else if (preset === 'rol_pos') {
+      setCredRole('produccion');
+      setCredModules([...ROLE_POS_MODULES]);
+    } else if (preset === 'rol_bitacora') {
+      setCredRole('produccion');
+      setCredModules([...ROLE_BITACORA_MODULES]);
+    } else {
+      setCredRole('produccion');
+      if (credModules.length === 0) setCredModules([...DEFAULT_PRODUCTION_MODULES]);
+    }
+  };
+
+  const toggleCredModule = (modId: AppModuleId) => {
+    setCredAccessMode('custom');
+    setCredRole('produccion');
+    setCredModules((prev) =>
+      prev.includes(modId) ? prev.filter((id) => id !== modId) : [...prev, modId]
+    );
+  };
+
   const resetForm = () => {
     setEditingId(null);
     setFullName('');
@@ -214,6 +262,8 @@ export const EmployeesView: React.FC = () => {
     setCredUsername('');
     setCredPassword('');
     setCredRole('produccion');
+    setCredAccessMode('rol_bitacora');
+    setCredModules([...ROLE_BITACORA_MODULES]);
     setShowPass(false);
   };
 
@@ -237,12 +287,32 @@ export const EmployeesView: React.FC = () => {
       setCredUsername(linked.username);
       setCredPassword(linked.password);
       setCredRole(linked.role);
+      const info = getUserRoleDisplayInfo(linked);
+      const mods = Array.isArray(linked.allowedModules) ? linked.allowedModules : [];
+      if (info.roleId === 'admin') {
+        setCredAccessMode('full');
+        setCredModules([]);
+      } else if (info.roleId === 'pos') {
+        setCredAccessMode('rol_pos');
+        setCredModules(mods.length > 0 ? mods : [...ROLE_POS_MODULES]);
+      } else if (info.roleId === 'ventas') {
+        setCredAccessMode('rol_ventas');
+        setCredModules(mods.length > 0 ? mods : [...ROLE_VENTAS_MODULES]);
+      } else if (info.roleId === 'bitacora') {
+        setCredAccessMode('rol_bitacora');
+        setCredModules(mods.length > 0 ? mods : [...ROLE_BITACORA_MODULES]);
+      } else {
+        setCredAccessMode('custom');
+        setCredModules(mods.length > 0 ? mods : [...DEFAULT_PRODUCTION_MODULES]);
+      }
     } else {
       setEnableCredentials(false);
       setLinkedUserId(undefined);
       setCredUsername(generateSuggestedUsername(emp.fullName));
       setCredPassword(generateSecurePassword());
       setCredRole('produccion');
+      setCredAccessMode('rol_bitacora');
+      setCredModules([...ROLE_BITACORA_MODULES]);
     }
     setErrorMsg(null);
   };
@@ -280,14 +350,24 @@ export const EmployeesView: React.FC = () => {
         setErrorMsg('Ingresa usuario y contraseña para crear las credenciales de acceso.');
         return;
       }
+      if (credAccessMode !== 'full' && credModules.length === 0) {
+        setIsSaving(false);
+        setErrorMsg('Selecciona al menos un módulo permitido para el rol del empleado.');
+        return;
+      }
 
       const existingLinked = linkedUserId ? usersById.get(linkedUserId) : undefined;
+      const effectiveRole: AppUserRole = credAccessMode === 'full' ? 'admin' : 'produccion';
+      const effectiveAllowedModules: AppModuleId[] | undefined =
+        credAccessMode === 'full' ? undefined : credModules;
+
       const userRes = await saveAppUser(
         {
           fullName: fullName.trim(),
           username: credUsername.trim(),
           password: credPassword,
-          role: credRole,
+          role: effectiveRole,
+          allowedModules: effectiveAllowedModules,
           email: email.trim(),
           phone: phone.trim(),
           jobTitle: jobTitle.trim() || 'Empleado',
@@ -354,6 +434,7 @@ export const EmployeesView: React.FC = () => {
         username: savedUserObj.username,
         password: savedUserObj.password,
         role: savedUserObj.role,
+        roleLabel: getUserRoleDisplayInfo(savedUserObj).label,
       });
     }
 
@@ -367,6 +448,7 @@ export const EmployeesView: React.FC = () => {
     username: string;
     password: string;
     role: AppUserRole;
+    roleLabel?: string;
   }) => {
     setWhatsappModal(payload);
     setWaPhoneOverride(payload.phone || '');
@@ -404,6 +486,7 @@ export const EmployeesView: React.FC = () => {
         username: whatsappModal.username,
         password: whatsappModal.password,
         role: whatsappModal.role,
+        roleLabel: whatsappModal.roleLabel,
         appUrl,
       })
     : '';
@@ -728,16 +811,67 @@ export const EmployeesView: React.FC = () => {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Rol de Acceso</label>
-                  <select
-                    value={credRole}
-                    onChange={(e) => setCredRole(e.target.value as AppUserRole)}
-                    className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs sm:text-sm font-bold bg-white focus:ring-2 focus:ring-[#5C1125]"
-                  >
-                    <option value="produccion">Producción (Inventario + Ventas/Remisiones + Perfil)</option>
-                    <option value="admin">Admin (Acceso Total)</option>
-                  </select>
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-stone-700">
+                    Rol Asignado y Módulos Permitidos
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'full', label: 'Rol Admin (Todos)' },
+                        { id: 'rol_ventas', label: 'Rol Ventas' },
+                        { id: 'rol_pos', label: 'Rol POS (Caja + Dash)' },
+                        { id: 'rol_bitacora', label: 'Rol Bitácora' },
+                        { id: 'custom', label: 'Personalizado' },
+                      ] as const
+                    ).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyCredPreset(preset.id)}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border text-left transition cursor-pointer ${
+                          credAccessMode === preset.id
+                            ? 'bg-[#5C1125] text-white border-[#5C1125]'
+                            : 'bg-white text-stone-700 border-stone-200 hover:border-[#C3A25D]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {credAccessMode === 'full' ? (
+                    <p className="text-[11px] text-[#535B28] bg-[#f7f8f2] border border-[#dce4bf] rounded-lg px-2.5 py-1.5 font-medium">
+                      Acceso total a los 4 roles y módulos administrativos.
+                    </p>
+                  ) : (
+                    <div className="p-2.5 rounded-lg bg-white border border-stone-200 space-y-1.5">
+                      <p className="text-[10px] font-bold text-stone-500 uppercase">
+                        Módulos autorizados ({credModules.length}):
+                      </p>
+                      <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                        {APP_MODULES_CONFIG.map((mod) => {
+                          const checked = credModules.includes(mod.id);
+                          return (
+                            <label
+                              key={mod.id}
+                              className="flex items-start gap-2 text-[11px] text-stone-700 cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleCredModule(mod.id)}
+                                className="mt-0.5 rounded border-stone-300 text-[#5C1125] focus:ring-[#5C1125]"
+                              />
+                              <span className={checked ? 'font-bold text-[#000000]' : ''}>
+                                {mod.shortLabel}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -879,9 +1013,14 @@ export const EmployeesView: React.FC = () => {
                                 </span>
                               )}
                               {linked && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#5C1125] text-white">
-                                  @{linked.username}
-                                </span>
+                                <>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#5C1125] text-white">
+                                    @{linked.username}
+                                  </span>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#fcf8ee] text-[#8a6d2b] border border-[#C3A25D]/50">
+                                    {getUserRoleDisplayInfo(linked).shortLabel}
+                                  </span>
+                                </>
                               )}
                             </div>
 
@@ -938,6 +1077,7 @@ export const EmployeesView: React.FC = () => {
                                   username: linked.username,
                                   password: linked.password,
                                   role: linked.role,
+                                  roleLabel: getUserRoleDisplayInfo(linked).label,
                                 })
                               }
                               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] text-xs font-bold border border-[#25D366]/40 transition cursor-pointer"
@@ -1082,12 +1222,14 @@ export const EmployeesView: React.FC = () => {
                         </span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                            u.role === 'admin'
+                            getUserRoleDisplayInfo(u).roleId === 'admin'
                               ? 'bg-[#5C1125] text-white'
+                              : getUserRoleDisplayInfo(u).roleId === 'pos'
+                              ? 'bg-[#C3A25D] text-[#000000]'
                               : 'bg-[#535B28] text-white'
                           }`}
                         >
-                          {u.role === 'admin' ? 'Admin' : 'Producción'}
+                          {getUserRoleDisplayInfo(u).shortLabel}
                         </span>
                         {currentUser?.id === u.id && (
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#C3A25D]/20 text-[#8a6d2b]">
@@ -1109,6 +1251,7 @@ export const EmployeesView: React.FC = () => {
                           username: u.username,
                           password: u.password,
                           role: u.role,
+                          roleLabel: getUserRoleDisplayInfo(u).label,
                         })
                       }
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] text-xs font-bold border border-[#25D366]/40 transition cursor-pointer self-end sm:self-center"

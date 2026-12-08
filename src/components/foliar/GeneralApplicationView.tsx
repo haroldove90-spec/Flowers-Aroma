@@ -19,6 +19,7 @@ import {
   FoliarGeneralProductRow,
   FoliarGeneralUnitBlock,
   SupplyItem,
+  hasFullAccess,
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
@@ -67,7 +68,14 @@ export const GeneralApplicationView: React.FC = () => {
     saveFoliarGeneralApplication,
     deleteFoliarGeneralApplication,
     currentUser,
+    canAccessModule,
   } = useGreenhouse();
+
+  const canViewAgroCosts =
+    hasFullAccess(currentUser) ||
+    canAccessModule('admin_costos') ||
+    canAccessModule('admin_lista_precios') ||
+    canAccessModule('admin_insumos');
 
   const agrochemicals = useMemo(
     () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList),
@@ -385,15 +393,19 @@ export const GeneralApplicationView: React.FC = () => {
                 {totals.totalWaterLiters.toLocaleString('es-MX')} L
               </div>
             </div>
-            <div className="h-8 w-px bg-stone-200" />
-            <div>
-              <div className="text-[11px] font-semibold text-stone-500">
-                Costo total general
-              </div>
-              <div className="text-xl font-extrabold text-[#5C1125] tabular-nums leading-tight">
-                {formatMoneyMXN(totals.grandTotalCost)}
-              </div>
-            </div>
+            {canViewAgroCosts && (
+              <>
+                <div className="h-8 w-px bg-stone-200" />
+                <div>
+                  <div className="text-[11px] font-semibold text-stone-500">
+                    Costo total general
+                  </div>
+                  <div className="text-xl font-extrabold text-[#5C1125] tabular-nums leading-tight">
+                    {formatMoneyMXN(totals.grandTotalCost)}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           <button
@@ -487,7 +499,9 @@ export const GeneralApplicationView: React.FC = () => {
                     <th className="py-3 px-2 min-w-[165px]">Objetivo</th>
                     <th className="py-3 px-2 w-[275px]">Dosis recomendada (por agua base)</th>
                     <th className="py-3 px-2 w-[165px] text-right">Cantidad a utilizar</th>
-                    <th className="py-3 px-2 w-[140px] text-right">Costo dosis</th>
+                    {canViewAgroCosts && (
+                      <th className="py-3 px-2 w-[140px] text-right">Costo dosis</th>
+                    )}
                     <th className="py-3 pl-2 pr-6 w-[60px] text-right">Acción</th>
                   </tr>
                 </thead>
@@ -509,6 +523,13 @@ export const GeneralApplicationView: React.FC = () => {
                           >
                             <option value="">Seleccionar producto...</option>
                             {agrochemicals.map((item) => {
+                              if (!canViewAgroCosts) {
+                                return (
+                                  <option key={item.id} value={item.id}>
+                                    {item.name}
+                                  </option>
+                                );
+                              }
                               const eff = resolveEffectivePurchaseCost(item, supplyPurchases);
                               const min = getMinimumUnitCost(
                                 eff.unitCost,
@@ -697,19 +718,21 @@ export const GeneralApplicationView: React.FC = () => {
                           )}
                         </td>
 
-                        {/* 5. Costo calculado (read-only) */}
-                        <td className="py-2.5 px-2 text-right">
-                          <div className="h-10 px-3 rounded-lg bg-[#FAF8F5] border border-stone-200/80 flex flex-col justify-center items-end">
-                            <span className="text-sm font-extrabold text-[#000000] tabular-nums leading-tight">
-                              {formatMoneyMXN(row.calculatedCost)}
-                            </span>
-                            {row.conversionNote && (
-                              <span className="text-[10px] text-stone-500 tabular-nums leading-tight">
-                                = {row.conversionNote}
+                        {/* 5. Costo calculado (read-only, solo roles con acceso a costos) */}
+                        {canViewAgroCosts && (
+                          <td className="py-2.5 px-2 text-right">
+                            <div className="h-10 px-3 rounded-lg bg-[#FAF8F5] border border-stone-200/80 flex flex-col justify-center items-end">
+                              <span className="text-sm font-extrabold text-[#000000] tabular-nums leading-tight">
+                                {formatMoneyMXN(row.calculatedCost)}
                               </span>
-                            )}
-                          </div>
-                        </td>
+                              {row.conversionNote && (
+                                <span className="text-[10px] text-stone-500 tabular-nums leading-tight">
+                                  = {row.conversionNote}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        )}
 
                         {/* 6. Acción */}
                         <td className="py-2.5 pl-2 pr-6 text-right">
@@ -879,7 +902,7 @@ export const GeneralApplicationView: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2.5">
+                        <div className={`grid ${canViewAgroCosts ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5`}>
                           <div>
                             <label className="block text-[11px] font-semibold text-[#535B28] mb-1">
                               Cantidad a utilizar ({unit.waterLiters} L)
@@ -895,18 +918,20 @@ export const GeneralApplicationView: React.FC = () => {
                               )}
                             </div>
                           </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                              Costo de la dosis
-                            </label>
-                            <div className="h-11 px-3 rounded-xl bg-[#FAF8F5] border border-stone-200 flex items-center justify-end text-sm font-extrabold text-[#000000] tabular-nums">
-                              {formatMoneyMXN(row.calculatedCost)}
+                          {canViewAgroCosts && (
+                            <div>
+                              <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                                Costo de la dosis
+                              </label>
+                              <div className="h-11 px-3 rounded-xl bg-[#FAF8F5] border border-stone-200 flex items-center justify-end text-sm font-extrabold text-[#000000] tabular-nums">
+                                {formatMoneyMXN(row.calculatedCost)}
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </div>
                       </>
                     ) : (
-                      <div className="grid grid-cols-3 gap-2.5">
+                      <div className={`grid ${canViewAgroCosts ? 'grid-cols-3' : 'grid-cols-2'} gap-2.5`}>
                         <div>
                           <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                             Cantidad
@@ -951,14 +976,16 @@ export const GeneralApplicationView: React.FC = () => {
                           </select>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                            Costo de la dosis
-                          </label>
-                          <div className="h-11 px-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 flex items-center justify-end text-sm font-extrabold text-[#000000] tabular-nums">
-                            {formatMoneyMXN(row.calculatedCost)}
+                        {canViewAgroCosts && (
+                          <div>
+                            <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                              Costo de la dosis
+                            </label>
+                            <div className="h-11 px-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 flex items-center justify-end text-sm font-extrabold text-[#000000] tabular-nums">
+                              {formatMoneyMXN(row.calculatedCost)}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -977,12 +1004,14 @@ export const GeneralApplicationView: React.FC = () => {
                 <span>Agregar otro producto a {unit.unitName}</span>
               </button>
 
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-stone-600 font-medium">Costo total de la mezcla:</span>
-                <span className="text-base font-extrabold text-[#000000] tabular-nums">
-                  {formatMoneyMXN(unit.unitTotalCost)}
-                </span>
-              </div>
+              {canViewAgroCosts && (
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="text-stone-600 font-medium">Costo total de la mezcla:</span>
+                  <span className="text-base font-extrabold text-[#000000] tabular-nums">
+                    {formatMoneyMXN(unit.unitTotalCost)}
+                  </span>
+                </div>
+              )}
             </div>
           </section>
         ))}
@@ -998,7 +1027,11 @@ export const GeneralApplicationView: React.FC = () => {
             {computedUnits.map((u) => (
               <span key={u.unitId}>
                 {u.unitName.replace('Unidad de Producción ', '')}:{' '}
-                <strong className="text-white">{formatMoneyMXN(u.unitTotalCost)}</strong>
+                <strong className="text-white">
+                  {canViewAgroCosts
+                    ? formatMoneyMXN(u.unitTotalCost)
+                    : `${u.waterLiters.toLocaleString('es-MX')} L`}
+                </strong>
               </span>
             ))}
           </div>
@@ -1012,14 +1045,16 @@ export const GeneralApplicationView: React.FC = () => {
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 shrink-0">
-          <div className="sm:text-right">
-            <div className="text-xs text-[#d6be83] font-semibold">
-              Costo total general
+          {canViewAgroCosts && (
+            <div className="sm:text-right">
+              <div className="text-xs text-[#d6be83] font-semibold">
+                Costo total general
+              </div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-white tabular-nums tracking-tight">
+                {formatMoneyMXN(totals.grandTotalCost)}
+              </div>
             </div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-white tabular-nums tracking-tight">
-              {formatMoneyMXN(totals.grandTotalCost)}
-            </div>
-          </div>
+          )}
 
           <button
             type="button"
@@ -1057,7 +1092,9 @@ export const GeneralApplicationView: React.FC = () => {
                   <th className="py-3 pl-5 pr-3">Fecha</th>
                   <th className="py-3 px-3">Desglose por Unidad</th>
                   <th className="py-3 px-3 text-right">Agua Total</th>
-                  <th className="py-3 px-3 text-right">Costo General</th>
+                  {canViewAgroCosts && (
+                    <th className="py-3 px-3 text-right">Costo General</th>
+                  )}
                   <th className="py-3 pl-3 pr-5 text-right">Acciones</th>
                 </tr>
               </thead>
@@ -1075,9 +1112,11 @@ export const GeneralApplicationView: React.FC = () => {
                               <strong className="text-stone-800">
                                 {normalizeTlapizacoName(u.unitName).replace('Unidad de Producción ', '')} ({u.waterLiters} L)
                               </strong>
-                              <span className="font-bold text-[#5C1125] tabular-nums">
-                                {formatMoneyMXN(u.unitTotalCost)}
-                              </span>
+                              {canViewAgroCosts && (
+                                <span className="font-bold text-[#5C1125] tabular-nums">
+                                  {formatMoneyMXN(u.unitTotalCost)}
+                                </span>
+                              )}
                             </div>
                             {u.rows.length > 0 && (
                               <div className="mt-1 space-y-0.5">
@@ -1095,9 +1134,11 @@ export const GeneralApplicationView: React.FC = () => {
                                       )
                                       {r.objective ? ` · Obj: ${r.objective}` : ''}
                                     </span>
-                                    <span className="font-bold text-[#535B28] tabular-nums">
-                                      {formatMoneyMXN(r.calculatedCost)}
-                                    </span>
+                                    {canViewAgroCosts && (
+                                      <span className="font-bold text-[#535B28] tabular-nums">
+                                        {formatMoneyMXN(r.calculatedCost)}
+                                      </span>
+                                    )}
                                   </div>
                                 ))}
                               </div>
@@ -1112,9 +1153,11 @@ export const GeneralApplicationView: React.FC = () => {
                     <td className="py-3 px-3 text-right font-semibold text-stone-700 tabular-nums whitespace-nowrap">
                       {rec.totalWaterLiters.toLocaleString('es-MX')} L
                     </td>
-                    <td className="py-3 px-3 text-right font-extrabold text-[#5C1125] tabular-nums whitespace-nowrap">
-                      {formatMoneyMXN(rec.grandTotalCost)}
-                    </td>
+                    {canViewAgroCosts && (
+                      <td className="py-3 px-3 text-right font-extrabold text-[#5C1125] tabular-nums whitespace-nowrap">
+                        {formatMoneyMXN(rec.grandTotalCost)}
+                      </td>
+                    )}
                     <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
                         {confirmDeleteId === rec.id ? (

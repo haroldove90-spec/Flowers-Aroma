@@ -119,7 +119,20 @@ export const Header: React.FC = () => {
     ];
 
     if (!isFullAdmin) {
-      return allMainModules.filter((item) => canAccessModule(item.id));
+      const roleInfo = getUserRoleDisplayInfo(currentUser);
+      const filtered = allMainModules.filter((item) => {
+        if (!canAccessModule(item.id)) return false;
+        if (roleInfo.roleId === 'bitacora' && item.id === 'aplicaciones_foliares') {
+          return false;
+        }
+        return true;
+      });
+      if (roleInfo.roleId === 'pos') {
+        const posItem = filtered.find((i) => i.id === 'pos_caja');
+        const rest = filtered.filter((i) => i.id !== 'pos_caja');
+        return posItem ? [{ ...posItem, label: 'Abrir POS (Caja)' }, ...rest] : rest;
+      }
+      return filtered;
     }
 
     if (activeRole === 'ventas') {
@@ -131,10 +144,19 @@ export const Header: React.FC = () => {
         { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
       ];
     }
+    if (activeRole === 'pos') {
+      return [
+        { id: 'pos_caja', label: 'Abrir POS (Caja)', icon: Store },
+        { id: 'ventas_operacion', label: 'Ventas, Remisiones y Cobranza', icon: Truck },
+        { id: 'produccion_dia', label: 'Inventario Disponible', icon: PackageCheck },
+        { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', icon: TrendingUp },
+        { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
+        { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
+      ];
+    }
     if (activeRole === 'bitacora') {
       return [
         { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
-        { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares', icon: SprayCan },
         { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
         { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
       ];

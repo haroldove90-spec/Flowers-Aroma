@@ -1,0 +1,949 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 612. 792.]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 13248
+>>
+stream
+0.5670000000000001 w
+0 G
+0.36 0.07 0.15 rg
+0. 792. 612. -73.7007874015748143 re
+f
+0.76 0.64 0.36 rg
+0. 718.2992125984252425 612. -4.2519685039370083 re
+f
+BT
+/F2 15 Tf
+17.25 TL
+1. g
+39.6850393700787407 760.8188976377953168 Td
+(AROMA FLOWER) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+1. g
+39.6850393700787407 740.9763779527559109 Td
+(Reporte de Cambios e Instrucciones para el Cliente) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.922 0.863 0.725 rg
+39.6850393700787407 726.8031496062992574 Td
+(Pagos Parciales, Nuevo Flujo Rol POS, Permisos por Rol y Alta de Empleados) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+1. g
+444.1549606299212769 760.8188976377953168 Td
+(Generado: 8/12/2026, 11:21:24 p.m.) Tj
+ET
+0.36 0.07 0.15 rg
+43.9370078740157552 695.6220472440944604 m
+568.0629921259842376 695.6220472440944604 l
+570.411289487469503 695.6220472440944604 572.3149606299213019 693.7183761016427752 572.3149606299213019 691.3700787401575099 c
+572.3149606299213019 675.7795275590551682 l
+572.3149606299213019 673.4312301975699029 569.9666632684360366 671.527559055118104 568.0629921259842376 671.527559055118104 c
+43.9370078740157552 671.527559055118104 l
+41.5887105125304899 671.527559055118104 39.6850393700787407 673.8758564166033693 39.6850393700787407 675.7795275590551682 c
+39.6850393700787407 691.3700787401575099 l
+39.6850393700787407 693.7183761016427752 42.0333367315640061 695.6220472440944604 43.9370078740157552 695.6220472440944604 c
+h
+f
+BT
+/F2 10.5 Tf
+12.0749999999999993 TL
+1. g
+49.6062992125984294 679.1811023622046832 Td
+(1. Reporte de Cambios Realizados en el Sistema) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 660.1889763779527129 Td
+(• Pagos parciales y anticipos directos en el POS \(Caja\): Al cobrar a Crédito en el POS ahora se puede capturar un Anticipo / Pago) Tj
+T* (Parcial \(en Efectivo o Tarjeta/SPEI\), dejando automáticamente el saldo restante en Cuentas por Cobrar. Si se escribe un cliente nuevo) Tj
+T* (en una venta a crédito, el sistema lo registra automáticamente en el catálogo para que nunca quede un adeudo suelto.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 619.6535433070865793 Td
+(• Cobro rápido de abonos dentro del POS: Se agregó el botón "Abonos" en la barra superior del POS \(con contador de clientes con) Tj
+T* (saldo pendiente\) para registrar abonos parciales o pagos totales sin salir de caja, con descarga inmediata de Comprobante PDF y envío) Tj
+T* (por WhatsApp.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 579.1181102362204456 Td
+(• Aplicación automática a notas más antiguas \(FIFO\) y Comprobante PDF: Al registrar un "Abono a saldo general" \(tanto en POS como) Tj
+T* (en Ventas -> Cuentas por Cobrar\), el sistema ahora salda automáticamente las notas pendientes de la más antigua a la más reciente,) Tj
+T* (manteniendo al día el estatus \(Pagado / Parcial / Pendiente\) y permitiendo imprimir Comprobante PDF de cada abono.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 538.5826771653543119 Td
+(• Nuevo flujo del Rol POS \(Entrada directa a Caja + Botón a Dashboard\): Los usuarios con Rol POS ahora entran directamente a la) Tj
+T* (pantalla del POS \(catálogo de productos y calculadora de cobro\). Cuando requieran revisar sus otros módulos permitidos, solo) Tj
+T* (presionan el botón "Mi Dashboard" en la barra superior para navegar por Ventas/Cobranza, Inventario y Resumen Histórico, y pueden) Tj
+T* (regresar al POS en 1 clic.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 485.8582677165353516 Td
+(• Blindaje de permisos y módulos por rol: Se limpiaron los accesos de cada rol: en Bitácora se ocultaron los precios de compra, costos) Tj
+T* (de dosis y edición del catálogo de precios de agroquímicos \(los costos siguen calculándose internamente para Administración\) y se) Tj
+T* (eliminó la duplicidad en el menú; en Ventas y POS el apartado de Inventario abre directo en consulta de stock disponible; y el Manual) Tj
+T* (del Usuario muestra los capítulos correspondientes a cada rol.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 433.1338582677164482 Td
+(• Asignación directa de los 4 roles desde Empleados: Al dar de alta un empleado en el módulo Empleados y activar sus credenciales,) Tj
+T* (ahora se puede elegir directamente entre Rol Admin, Rol Ventas, Rol POS, Rol Bitácora o Personalizado y enviarle sus accesos por) Tj
+T* (WhatsApp.) Tj
+ET
+0.36 0.07 0.15 rg
+43.9370078740157552 392.5984251968502576 m
+568.0629921259842376 392.5984251968502576 l
+570.411289487469503 392.5984251968502576 572.3149606299213019 390.6947540543985156 572.3149606299213019 388.3464566929132502 c
+572.3149606299213019 372.7559055118109086 l
+572.3149606299213019 370.4076081503256432 569.9666632684360366 368.5039370078739012 568.0629921259842376 368.5039370078739012 c
+43.9370078740157552 368.5039370078739012 l
+41.5887105125304899 368.5039370078739012 39.6850393700787407 370.8522343693591665 39.6850393700787407 372.7559055118109086 c
+39.6850393700787407 388.3464566929132502 l
+39.6850393700787407 390.6947540543985156 42.0333367315640061 392.5984251968502576 43.9370078740157552 392.5984251968502576 c
+h
+f
+BT
+/F2 10.5 Tf
+12.0749999999999993 TL
+1. g
+49.6062992125984294 376.1574803149604804 Td
+(2. Resumen de Permisos y Módulos por Cada Rol) Tj
+ET
+0. G
+0.5670000000000001 w
+0. G
+0.5670000000000001 w
+0.36 0.07 0.15 rg
+0.78 G
+0. w
+0.36 0.07 0.15 rg
+40. 357.1653543307085101 79.3700787401574814 -21.9024409448818922 re
+f
+BT
+/F2 8.2 Tf
+9.4299999999999979 TL
+1. g
+46.236220472440948 343.9591338582676485 Td
+(Rol) Tj
+ET
+0.36 0.07 0.15 rg
+0.78 G
+0. w
+0.36 0.07 0.15 rg
+119.3700787401574814 357.1653543307085101 96.3779527559055254 -21.9024409448818922 re
+f
+BT
+/F2 8.2 Tf
+9.4299999999999979 TL
+1. g
+125.6062992125984294 343.9591338582676485 Td
+(Pantalla de Inicio) Tj
+ET
+0.36 0.07 0.15 rg
+0.78 G
+0. w
+0.36 0.07 0.15 rg
+215.748031496063021 357.1653543307085101 209.2960390642285233 -21.9024409448818922 re
+f
+BT
+/F2 8.2 Tf
+9.4299999999999979 TL
+1. g
+221.984251968503969 343.9591338582676485 Td
+(Módulos Autorizados) Tj
+ET
+0.36 0.07 0.15 rg
+0.78 G
+0. w
+0.36 0.07 0.15 rg
+425.0440705602915727 357.1653543307085101 146.9559294397084273 -21.9024409448818922 re
+f
+BT
+/F2 8.2 Tf
+9.4299999999999979 TL
+1. g
+431.2802910327324639 343.9591338582676485 Td
+(Restricciones Aplicadas) Tj
+ET
+0. G
+0.5670000000000001 w
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+40. 335.2629133858266641 79.3700787401574814 -30.4124409448818902 re
+B
+BT
+/F2 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+46.236220472440948 322.3966929133857207 Td
+(Admin) Tj
+T* (\(Acceso Total\)) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+119.3700787401574814 335.2629133858266641 96.3779527559055254 -30.4124409448818902 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+125.6062992125984294 322.3966929133857207 Td
+(Selector de 4 roles /) Tj
+T* (Panel Admin) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+215.748031496063021 335.2629133858266641 209.2960390642285233 -30.4124409448818902 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+221.984251968503969 322.3966929133857207 Td
+(Todos los módulos administrativos, operativos, POS,) Tj
+T* (Ventas, Bitácora, Manual y Base de Datos.) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+425.0440705602915727 335.2629133858266641 146.9559294397084273 -30.4124409448818902 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+431.2802910327324639 322.3966929133857207 Td
+(Ninguna. Control total de usuarios,) Tj
+T* (precios, costos, nómina y reportes.) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+40. 304.8504724409447704 79.3700787401574814 -39.3824409448818926 re
+B
+BT
+/F2 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+46.236220472440948 291.9842519685038269 Td
+(POS) Tj
+T* (\(Caja +) Tj
+T* (Dashboard\)) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+119.3700787401574814 304.8504724409447704 96.3779527559055254 -39.3824409448818926 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+125.6062992125984294 291.9842519685038269 Td
+(Directo al POS) Tj
+T* (\(Productos y) Tj
+T* (Calculadora\)) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+215.748031496063021 304.8504724409447704 209.2960390642285233 -39.3824409448818926 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+221.984251968503969 291.9842519685038269 Td
+(POS \(Caja y Abonos\), botón "Mi Dashboard" ->) Tj
+T* (Ventas/Remisiones/Cobranza, Consulta de Inventario,) Tj
+T* (Histórico, Manual y Mi Perfil.) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+425.0440705602915727 304.8504724409447704 146.9559294397084273 -39.3824409448818926 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+431.2802910327324639 291.9842519685038269 Td
+(Sin acceso a Nómina, Costos,) Tj
+T* (Proveedores, Empleados, Despensa,) Tj
+T* (Bitácora ni Panel Admin.) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+40. 265.4680314960629062 79.3700787401574814 -30.4124409448818902 re
+B
+BT
+/F2 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+46.236220472440948 252.6018110236219627 Td
+(Ventas) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+119.3700787401574814 265.4680314960629062 96.3779527559055254 -30.4124409448818902 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+125.6062992125984294 252.6018110236219627 Td
+(Ventas, Remisiones) Tj
+T* (y Cobranza) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+215.748031496063021 265.4680314960629062 209.2960390642285233 -30.4124409448818902 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+221.984251968503969 252.6018110236219627 Td
+(Ventas/Remisiones/Cobranza, Consulta de Inventario) Tj
+T* (disponible, Resumen Histórico, Manual y Mi Perfil.) Tj
+ET
+0.98 0.97 0.96 rg
+0.78 G
+0.2834645669291339 w
+0.98 0.97 0.96 rg
+425.0440705602915727 265.4680314960629062 146.9559294397084273 -30.4124409448818902 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+431.2802910327324639 252.6018110236219627 Td
+(Sin acceso a POS independiente ni a) Tj
+T* (módulos administrativos o de Bitácora.) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+40. 235.0555905511809556 79.3700787401574814 -39.3824409448818926 re
+B
+BT
+/F2 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+46.236220472440948 222.1893700787400121 Td
+(Bitácora) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+119.3700787401574814 235.0555905511809556 96.3779527559055254 -39.3824409448818926 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+125.6062992125984294 222.1893700787400121 Td
+(Bitácora de) Tj
+T* (Operaciones Agrícolas) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+215.748031496063021 235.0555905511809556 209.2960390642285233 -39.3824409448818926 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+221.984251968503969 222.1893700787400121 Td
+(Bitácora \(Labores culturales, Aplicaciones Foliares,) Tj
+T* (Riego, Monitoreo en Croquis, Control de Producción en) Tj
+T* (Sacos\), Manual y Mi Perfil.) Tj
+ET
+1. g
+0.78 G
+0.2834645669291339 w
+1. g
+425.0440705602915727 235.0555905511809556 146.9559294397084273 -39.3824409448818926 re
+B
+BT
+/F1 7.8 Tf
+8.9699999999999989 TL
+0.314 g
+431.2802910327324639 222.1893700787400121 Td
+(Sin acceso a precios/costos de) Tj
+T* (agroquímicos ni a Ventas, POS o) Tj
+T* (Administración.) Tj
+ET
+0. G
+0.5670000000000001 w
+0.78 G
+0. w
+0. G
+0.5670000000000001 w
+0. G
+0.5670000000000001 w
+0.36 0.07 0.15 rg
+43.9370078740157552 178.6652755905510617 m
+568.0629921259842376 178.6652755905510617 l
+570.411289487469503 178.6652755905510617 572.3149606299213019 176.7616044480992912 572.3149606299213019 174.4133070866140542 c
+572.3149606299213019 158.8227559055116842 l
+572.3149606299213019 156.4744585440264473 569.9666632684360366 154.5707874015746768 568.0629921259842376 154.5707874015746768 c
+43.9370078740157552 154.5707874015746768 l
+41.5887105125304899 154.5707874015746768 39.6850393700787407 156.9190847630599137 39.6850393700787407 158.8227559055116842 c
+39.6850393700787407 174.4133070866140542 l
+39.6850393700787407 176.7616044480992912 42.0333367315640061 178.6652755905510617 43.9370078740157552 178.6652755905510617 c
+h
+f
+BT
+/F2 10.5 Tf
+12.0749999999999993 TL
+1. g
+49.6062992125984294 162.2243307086612276 Td
+(3. Instrucciones Sencillas de Uso) Tj
+ET
+BT
+/F2 9.5 Tf
+10.9249999999999989 TL
+0.325 0.357 0.157 rg
+39.6850393700787407 143.2322047244092573 Td
+(A\) Cómo usar el Rol POS \(Entrada directa y navegación a su Dashboard\)) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 129.0589763779526038 Td
+(• Paso 1: El cajero inicia sesión con su usuario y contraseña y entra inmediatamente al POS \(productos a la izquierda, ticket y) Tj
+T* (calculadora a la derecha\).) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 100.7125196850391831 Td
+(• Paso 2: Para cobrar una venta normal, toca los productos, elige Efectivo o Tarjeta/SPEI y presiona Cobrar.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 84.5550393700785889 Td
+(• Paso 3: Si necesita consultar remisiones, estados de cuenta de clientes o inventario disponible, presiona el botón "Mi Dashboard" en la) Tj
+T* (barra superior del POS.) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.471 0.451 0.431 rg
+209.3199999999999363 22.6771653543306684 Td
+(Aroma Flower • Reporte Administrativo • Página 1 de 2) Tj
+ET
+endstream
+endobj
+5 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 612. 792.]
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 7785
+>>
+stream
+0.5670000000000001 w
+0. G
+0.36 0.07 0.15 rg
+0. 792. 612. -73.7007874015748143 re
+f
+0.76 0.64 0.36 rg
+0. 718.2992125984252425 612. -4.2519685039370083 re
+f
+BT
+/F2 15 Tf
+17.25 TL
+1. g
+39.6850393700787407 760.8188976377953168 Td
+(AROMA FLOWER) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+1. g
+39.6850393700787407 740.9763779527559109 Td
+(Guía de Actualización, Roles y Alta de Empleados) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.922 0.863 0.725 rg
+39.6850393700787407 726.8031496062992574 Td
+(Aroma Flower • Manual Rápido para Administración y Operación) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+1. g
+444.1549606299212769 760.8188976377953168 Td
+(Generado: 8/12/2026, 11:21:24 p.m.) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+1. g
+45.354330708661422 695.6220472440944604 Td
+(• Paso 4: Dentro del Dashboard verá únicamente sus módulos permitidos en el menú lateral. Para volver a cobrar, solo hace clic en) Tj
+T* ("Abrir POS \(Caja\)" arriba del menú.) Tj
+ET
+BT
+/F2 9.5 Tf
+10.9249999999999989 TL
+0.325 0.357 0.157 rg
+39.6850393700787407 667.2755905511810397 Td
+(B\) Cómo registrar pagos parciales y abonos de clientes) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 653.1023622047243862 Td
+(• Venta con pago parcial desde el POS: Agrega los productos, selecciona al cliente \(o escribe su nombre si es nuevo\), elige la forma de) Tj
+T* (pago "Crédito", escribe el monto recibido en "Anticipo / Pago Parcial \($\)" y presiona Cobrar. El sistema cobra el anticipo y envía el saldo) Tj
+T* (restante automáticamente a Cuentas por Cobrar.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 612.5669291338582525 Td
+(• Recibir un abono rápido desde el POS: En la barra superior del POS haz clic en "Abonos", selecciona al cliente, elige "Abono a) Tj
+T* (Cuenta" \(pago parcial\) o "Pago Total", captura el monto, método de pago y referencia, y presiona "Registrar Abono". Al instante podrás) Tj
+T* (descargar el Comprobante en PDF o enviarlo por WhatsApp.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 572.0314960629921188 Td
+(• Desde Cuentas por Cobrar \(Ventas o Admin\): Entra a Ventas, Remisiones y Cobranza -> pestaña 4. Cuentas por Cobrar -> selecciona) Tj
+T* (al cliente -> en el formulario derecho elige si aplicas el pago a una nota específica o a saldo general \(se descontará automáticamente de) Tj
+T* (la nota más antigua a la más reciente\) y presiona "Registrar Pago y Actualizar Saldo". En el historial inferior puedes descargar el) Tj
+T* (Comprobante PDF de cada abono.) Tj
+ET
+0.36 0.07 0.15 rg
+43.9370078740157552 519.3070866141732722 m
+568.0629921259842376 519.3070866141732722 l
+570.411289487469503 519.3070866141732722 572.3149606299213019 517.4034154717213596 572.3149606299213019 515.0551181102362079 c
+572.3149606299213019 499.4645669291338663 l
+572.3149606299213019 497.1162695676485441 569.9666632684360366 495.2125984251968589 568.0629921259842376 495.2125984251968589 c
+43.9370078740157552 495.2125984251968589 l
+41.5887105125304899 495.2125984251968589 39.6850393700787407 497.5608957866820106 39.6850393700787407 499.4645669291338663 c
+39.6850393700787407 515.0551181102362079 l
+39.6850393700787407 517.4034154717213596 42.0333367315640061 519.3070866141732722 43.9370078740157552 519.3070866141732722 c
+h
+f
+BT
+/F2 10.5 Tf
+12.0749999999999993 TL
+1. g
+49.6062992125984294 502.8661417322834382 Td
+(4. Cómo Dar de Alta un Empleado y Asignarle su Respectivo Rol) Tj
+ET
+BT
+/F1 8.8 Tf
+10.1199999999999992 TL
+0.078 g
+39.6850393700787407 483.8740157480314679 Td
+(Existen dos formas rápidas para dar de alta personal en Aroma Flower. Usa la Opción 1 para cualquier trabajador de nómina \(con o sin) Tj
+T* (acceso al sistema\), o la Opción 2 si solo deseas crear o ajustar una credencial de acceso.) Tj
+ET
+BT
+/F2 9.5 Tf
+10.9249999999999989 TL
+0.325 0.357 0.157 rg
+39.6850393700787407 452.6929133858267278 Td
+(Opción 1 \(Recomendada\): Desde el módulo "Empleados" \(alta completa + rol en un solo paso\)) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 438.5196850393700174 Td
+(• Paso 1: Inicia sesión con tu cuenta Admin y en el menú lateral entra al módulo "Empleados".) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 422.3622047244093665 Td
+(• Paso 2: En el formulario "Registrar Nuevo Empleado" captura sus datos generales: Nombre completo, Equipo/Área \(ej. AARON,) Tj
+T* (EMPAQUE, VENTAS\), Puesto, Teléfono \(WhatsApp\), Sueldo Semanal, Bono de Asistencia \(si aplica\) y Fecha de Ingreso.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 394.0157480314960026 Td
+(• Paso 3: Si el empleado va a usar el sistema en celular, tablet o computadora, activa la casilla "Crear / Editar Credenciales de Acceso".) Tj
+T* (\(Si es trabajador de campo que solo cobra nómina y no usa la app, déjala desactivada y pasa directo al Paso 6.\)) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 365.6692913385826387 Td
+(• Paso 4: Verifica o personaliza su "Usuario de Acceso" y su "Contraseña" \(puedes usar el botón "Generar clave" para crear una) Tj
+T* (contraseña segura automáticamente\).) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 337.3228346456692179 Td
+(• Paso 5: En "Rol de Acceso", selecciona el botón del rol que le corresponde: Rol Admin \(acceso total\), Rol Ventas \(remisiones,) Tj
+T* (cobranza e inventario\), Rol POS \(entra directo a caja + botón a su dashboard\), Rol Bitácora \(labores, foliares, riego, monitoreo y sacos\)) Tj
+T* (o Personalizado \(si quieres marcar casillas específicas\).) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 296.7874015748030274 Td
+(• Paso 6: Haz clic en "Guardar Empleado". El sistema lo guarda en nómina, activa su cuenta en la nube y te muestra una ventana lista) Tj
+T* (para enviarle su usuario, contraseña y enlace de acceso directamente por WhatsApp en un clic.) Tj
+ET
+BT
+/F2 9.5 Tf
+10.9249999999999989 TL
+0.325 0.357 0.157 rg
+39.6850393700787407 268.4409448818896635 Td
+(Opción 2: Crear o cambiar el rol de un usuario desde "Panel Admin & Usuarios") Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 254.26771653543301 Td
+(• Paso 1: Entra a "Panel Admin & Usuarios" en el menú lateral.) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 238.1102362204723022 Td
+(• Paso 2: Para un usuario nuevo, llena Nombre Completo, Usuario y Contraseña en "Nueva Credencial de Acceso". Para cambiar el rol) Tj
+T* (de alguien que ya existe, búscalo en la lista de la derecha y presiona "Editar".) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 209.7637795275588815 Td
+(• Paso 3: Haz clic en el rol deseado: Rol Admin, Rol Ventas, Rol POS, Rol Bitácora o Personalizado \(marcando exactamente los) Tj
+T* (módulos permitidos\).) Tj
+ET
+BT
+/F1 8.7 Tf
+10.004999999999999 TL
+0.078 g
+45.354330708661422 181.4173228346454607 Td
+(• Paso 4: Asegúrate de que la casilla "Usuario activo" esté marcada y presiona "Guardar Credencial" o "Actualizar Usuario". Los) Tj
+T* (cambios de rol aplican de inmediato al volver a iniciar sesión.) Tj
+ET
+BT
+/F2 9.5 Tf
+10.9249999999999989 TL
+0.325 0.357 0.157 rg
+39.6850393700787407 153.0708661417321537 Td
+(Recomendación de seguridad al dar de baja un empleado) Tj
+ET
+BT
+/F1 8.8 Tf
+10.1199999999999992 TL
+0.078 g
+39.6850393700787407 138.8976377952753865 Td
+(Cuando un empleado deja de laborar en la empresa, solo entra a Empleados, busca su tarjeta y presiona "Dar de Baja". El sistema) Tj
+T* (conserva su historial de nómina para auditoría, pero desactiva automáticamente su acceso para que ya no pueda iniciar sesión.) Tj
+ET
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.471 0.451 0.431 rg
+209.3199999999999363 22.6771653543306684 Td
+(Aroma Flower • Reporte Administrativo • Página 2 de 2) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R 5 0 R ]
+/Count 2
+>>
+endobj
+7 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+19 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+20 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 7 0 R
+/F2 8 0 R
+/F3 9 0 R
+/F4 10 0 R
+/F5 11 0 R
+/F6 12 0 R
+/F7 13 0 R
+/F8 14 0 R
+/F9 15 0 R
+/F10 16 0 R
+/F11 17 0 R
+/F12 18 0 R
+/F13 19 0 R
+/F14 20 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+21 0 obj
+<<
+/Producer (jsPDF 4.2.1)
+/CreationDate (D:20261208232124-00'00')
+>>
+endobj
+22 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 23
+0000000000 65535 f 
+0000021363 00000 n 
+0000023188 00000 n 
+0000000015 00000 n 
+0000000120 00000 n 
+0000013421 00000 n 
+0000013526 00000 n 
+0000021426 00000 n 
+0000021551 00000 n 
+0000021681 00000 n 
+0000021814 00000 n 
+0000021952 00000 n 
+0000022076 00000 n 
+0000022205 00000 n 
+0000022337 00000 n 
+0000022473 00000 n 
+0000022601 00000 n 
+0000022728 00000 n 
+0000022857 00000 n 
+0000022990 00000 n 
+0000023092 00000 n 
+0000023438 00000 n 
+0000023524 00000 n 
+trailer
+<<
+/Size 23
+/Root 22 0 R
+/Info 21 0 R
+/ID [ <F243892B00C15EFEB2672CD49111514E> <F243892B00C15EFEB2672CD49111514E> ]
+>>
+startxref
+23628
+%%EOF

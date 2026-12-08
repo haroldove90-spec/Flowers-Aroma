@@ -27,10 +27,17 @@ import {
   ShoppingBag,
   BarChart3,
   Calculator,
+  LayoutDashboard,
+  Wallet,
+  FileText,
+  MessageCircle,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
   AromaProduct,
+  ClientPayment,
+  ClientPaymentMethod,
+  ClientPaymentType,
   RemissionNote,
   RemissionNoteRow,
   RemissionPaymentMethod,
@@ -40,6 +47,7 @@ import {
   compressProductImage,
 } from '../../data/posProductImages';
 import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
+import { exportClientPaymentReceiptPdf } from '../../utils/exportReports';
 
 type PosCaliber = 'lar' | 'med' | 'chi' | 'direct';
 type PosColorFilter = 'all' | 'rojas' | 'blancas' | 'rosas' | 'especiales' | 'combinados';
@@ -87,8 +95,10 @@ export const PosView: React.FC = () => {
     generalInventory,
     salesPoints,
     salesClients,
+    saveSalesClient,
     remissionNotes,
     saveRemissionNote,
+    addClientPayment,
     setActiveRole,
     setActiveView,
     hasFullAccess,
@@ -98,13 +108,14 @@ export const PosView: React.FC = () => {
 
   const isFullAdmin = hasFullAccess(currentUser);
 
-  // Determine whether user can return to another dashboard or operates strictly as independent POS role
+  // Determine dashboard destination when user clicks "Mi Dashboard" / "Volver al Panel"
   const returnViewId = useMemo(() => {
     if (isFullAdmin) return 'admin_panel';
     if (canAccessModule('ventas_operacion')) return 'ventas_operacion';
-    if (canAccessModule('resumen_ventas')) return 'resumen_ventas';
     if (canAccessModule('produccion_dia')) return 'produccion_dia';
-    return null;
+    if (canAccessModule('resumen_ventas')) return 'resumen_ventas';
+    if (canAccessModule('bitacora')) return 'bitacora';
+    return 'mi_perfil';
   }, [isFullAdmin, canAccessModule]);
 
   // Active filters & catalog state
@@ -127,6 +138,39 @@ export const PosView: React.FC = () => {
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'error'; msg: string } | null>(null);
   const [mobilePanel, setMobilePanel] = useState<'catalog' | 'ticket'>('catalog');
+
+  // Quick Client Payment / Abonos Modal state inside POS
+  const [showAbonoModal, setShowAbonoModal] = useState(false);
+  const [abonoClientId, setAbonoClientId] = useState('');
+  const [abonoNoteId, setAbonoNoteId] = useState('');
+  const [abonoType, setAbonoType] = useState<ClientPaymentType>('abono');
+  const [abonoMethod, setAbonoMethod] = useState<ClientPaymentMethod>('efectivo');
+  const [abonoAmountStr, setAbonoAmountStr] = useState('');
+  const [abonoRef, setAbonoRef] = useState('');
+  const [isSavingAbono, setIsSavingAbono] = useState(false);
+  const [lastAbonoReceipt, setLastAbonoReceipt] = useState<ClientPayment | null>(null);
+
+  const clientsWithBalanceCount = useMemo(
+    () => salesClients.filter((c) => Number(c.balance || 0) > 0.01).length,
+    [salesClients]
+  );
+
+  const selectedAbonoClient = useMemo(
+    () => salesClients.find((c) => c.id === abonoClientId) || null,
+    [salesClients, abonoClientId]
+  );
+
+  const selectedAbonoClientPendingNotes = useMemo(
+    () =>
+      selectedAbonoClient
+        ? remissionNotes
+            .filter(
+              (n) => n.clientId === selectedAbonoClient.id && Number(n.balanceDue || 0) > 0.01
+            )
+            .sort((a, b) => a.noteDate.localeCompare(b.noteDate))
+        : [],
+    [remissionNotes, selectedAbonoClient]
+  );
 
   // Options & Admin Editor Modal state
   const [optionsProduct, setOptionsProduct] = useState<AromaProduct | null>(null);
@@ -359,9 +403,9 @@ export const PosView: React.FC = () => {
     setPaymentMethod('contado');
   };
 
-  // Touch numeric keypad handler
+  // Touch numeric keypad handler (also allows entering Anticipo / Pago Parcial in Crédito mode)
   const handleKeypadPress = (key: string) => {
-    if (paymentMethod !== 'contado') {
+    if (paymentMethod === 'deposito') {
       setPaymentMethod('contado');
     }
     if (key === 'C') {
@@ -529,21 +573,46 @@ export const PosView: React.FC = () => {
       return;
     }
 
-    const selectedClient = salesClients.find((c) => c.id === selectedClientId);
+    let selectedClient = salesClients.find((c) => c.id === selectedClientId);
     const resolvedClientName =
       selectedClient?.name || customClientName.trim() || 'Público General';
 
     if (paymentMethod === 'credito' && !selectedClient && !customClientName.trim()) {
-      showToast('Para venta a Crédito, selecciona o escribe el nombre del cliente.', 'error');
+      showToast('Para venta a Crédito o Pago Parcial, selecciona o escribe el nombre del cliente.', 'error');
       return;
     }
 
     if (paymentMethod === 'contado' && cashReceivedNum > 0 && cashReceivedNum < ticketTotal) {
       showToast(
-        `El efectivo recibido (${fmtMoney(cashReceivedNum)}) es menor al total (${fmtMoney(ticketTotal)}).`,
+        `El efectivo recibido (${fmtMoney(cashReceivedNum)}) es menor al total (${fmtMoney(ticketTotal)}). Si es abono parcial, elige Crédito.`,
         'error'
       );
       return;
+    }
+
+    // If credit sale with a new typed client name, auto-register client so debt is linked to Cuentas por Cobrar
+    const salesPoint = salesPoints.find((sp) => sp.id === selectedSalesPointId);
+    if (paymentMethod === 'credito' && !selectedClient && customClientName.trim()) {
+      const existingByName = salesClients.find(
+        (c) => c.name.trim().toLowerCase() === customClientName.trim().toLowerCase()
+      );
+      if (existingByName) {
+        selectedClient = existingByName;
+      } else {
+        const createdCli = await saveSalesClient({
+          name: customClientName.trim(),
+          phone: '',
+          defaultSalesPointId: salesPoint?.id || '',
+          defaultSalesPointName: salesPoint?.name || 'Punto de Venta POS',
+          creditLimit: 50000,
+          balance: 0,
+          notes: 'Registrado automáticamente desde POS',
+          active: true,
+        });
+        if (createdCli.ok && createdCli.entry) {
+          selectedClient = createdCli.entry;
+        }
+      }
     }
 
     // Group cart items by productId into RemissionNoteRow[]
@@ -584,8 +653,14 @@ export const PosView: React.FC = () => {
     });
 
     const rows = Array.from(rowsByProduct.values());
-    const salesPoint = salesPoints.find((sp) => sp.id === selectedSalesPointId);
     const folio = generateNextPosFolio();
+
+    // Credit sales support an optional Anticipo / Pago Parcial entered in cashInput
+    const creditAdvance =
+      paymentMethod === 'credito'
+        ? Math.min(ticketTotal, Math.max(0, Number(cashReceivedNum.toFixed(2))))
+        : 0;
+
     const effectiveCashReceived =
       paymentMethod === 'contado'
         ? cashReceivedNum > 0
@@ -593,14 +668,16 @@ export const PosView: React.FC = () => {
           : ticketTotal
         : paymentMethod === 'deposito'
         ? ticketTotal
-        : 0;
+        : creditAdvance;
     const effectiveChange =
       paymentMethod === 'contado'
         ? Math.max(0, Number((effectiveCashReceived - ticketTotal).toFixed(2)))
         : 0;
 
-    const paidAmount = paymentMethod === 'credito' ? 0 : ticketTotal;
-    const balanceDue = paymentMethod === 'credito' ? ticketTotal : 0;
+    const paidAmount = paymentMethod === 'credito' ? creditAdvance : ticketTotal;
+    const balanceDue = Math.max(0, Number((ticketTotal - paidAmount).toFixed(2)));
+    const paymentStatus: RemissionNote['paymentStatus'] =
+      balanceDue <= 0.01 ? 'pagado' : paidAmount > 0 ? 'parcial' : 'pendiente';
 
     setIsCheckingOut(true);
     const res = await saveRemissionNote({
@@ -618,7 +695,7 @@ export const PosView: React.FC = () => {
       totalPackages: ticketTotalPackages,
       totalAmount: ticketTotal,
       paymentMethod,
-      paymentStatus: paymentMethod === 'credito' ? 'pendiente' : 'pagado',
+      paymentStatus,
       paidAmount,
       balanceDue,
       deductsInventory: true,
@@ -627,7 +704,9 @@ export const PosView: React.FC = () => {
           ? `Venta POS Efectivo · Recibido ${fmtMoney(effectiveCashReceived)} · Cambio ${fmtMoney(effectiveChange)}`
           : paymentMethod === 'deposito'
           ? 'Venta POS Tarjeta / SPEI'
-          : 'Venta POS a Crédito',
+          : paidAmount > 0
+          ? `Venta POS Pago Parcial · Anticipo ${fmtMoney(paidAmount)} · Saldo pendiente ${fmtMoney(balanceDue)}`
+          : 'Venta POS a Crédito (100% pendiente)',
     });
     setIsCheckingOut(false);
 
@@ -739,11 +818,22 @@ export const PosView: React.FC = () => {
                   if (isFullAdmin) setActiveRole('admin');
                   setActiveView(returnViewId);
                 }}
+                title={
+                  isFullAdmin
+                    ? 'Volver al Panel de Administración'
+                    : 'Ir a mi Dashboard y navegar por mis demás módulos'
+                }
                 className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
               >
-                <ArrowLeft className="w-4 h-4 text-[#C3A25D]" />
-                <span className="hidden sm:inline">Volver al Panel</span>
-                <span className="sm:hidden">Panel</span>
+                {isFullAdmin ? (
+                  <ArrowLeft className="w-4 h-4 text-[#C3A25D]" />
+                ) : (
+                  <LayoutDashboard className="w-4 h-4 text-[#C3A25D]" />
+                )}
+                <span className="hidden sm:inline">
+                  {isFullAdmin ? 'Volver al Panel' : 'Mi Dashboard'}
+                </span>
+                <span className="sm:hidden">{isFullAdmin ? 'Panel' : 'Dashboard'}</span>
               </button>
             )}
 
@@ -799,6 +889,31 @@ export const PosView: React.FC = () => {
                 </span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const firstDebtor = salesClients.find((c) => Number(c.balance || 0) > 0.01);
+                setAbonoClientId(firstDebtor?.id || salesClients[0]?.id || '');
+                setAbonoNoteId('');
+                setAbonoType('abono');
+                setAbonoMethod('efectivo');
+                setAbonoAmountStr('');
+                setAbonoRef('');
+                setLastAbonoReceipt(null);
+                setShowAbonoModal(true);
+              }}
+              title="Registrar abono parcial o pago de clientes con saldo"
+              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#535B28] hover:bg-[#3f461d] text-white text-xs sm:text-sm font-bold border border-[#C3A25D]/40 transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Wallet className="w-4 h-4 text-[#C3A25D]" />
+              <span className="hidden sm:inline">Abonos</span>
+              {clientsWithBalanceCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-[#C3A25D] text-[#000000] text-[10px] font-black tabular-nums">
+                  {clientsWithBalanceCount}
+                </span>
+              )}
+            </button>
 
             <button
               type="button"
@@ -1409,16 +1524,26 @@ export const PosView: React.FC = () => {
               {/* Quick Bills Row */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wide text-stone-500">
-                  <span>BILLETES RÁPIDOS (1 TOQUE):</span>
+                  <span>
+                    {paymentMethod === 'credito'
+                      ? 'ANTICIPO / ABONO INICIAL (OPCIONAL):'
+                      : 'BILLETES RÁPIDOS (1 TOQUE):'}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
-                      setPaymentMethod('contado');
-                      setCashInput(ticketTotal > 0 ? String(ticketTotal) : '');
+                      if (paymentMethod === 'credito') {
+                        setCashInput('');
+                      } else {
+                        setPaymentMethod('contado');
+                        setCashInput(ticketTotal > 0 ? String(ticketTotal) : '');
+                      }
                     }}
                     className="text-[#5C1125] hover:underline cursor-pointer tabular-nums"
                   >
-                    Exacto ({fmtMoney(ticketTotal)})
+                    {paymentMethod === 'credito'
+                      ? 'Todo a crédito ($0)'
+                      : `Exacto (${fmtMoney(ticketTotal)})`}
                   </button>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5 lg:gap-1">
@@ -1427,7 +1552,7 @@ export const PosView: React.FC = () => {
                       key={bill}
                       type="button"
                       onClick={() => {
-                        setPaymentMethod('contado');
+                        if (paymentMethod === 'deposito') setPaymentMethod('contado');
                         setCashInput(String(bill));
                       }}
                       className="py-2 lg:py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#f8f2e2] border border-[#C3A25D]/50 text-[#000000] text-xs lg:text-[11px] font-extrabold tabular-nums transition active:scale-95 cursor-pointer touch-manipulation"
@@ -1438,7 +1563,7 @@ export const PosView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Received & Change Display */}
+              {/* Received & Change / Credit Advance Display */}
               <div className="rounded-xl border-2 border-[#C3A25D]/60 bg-[#FAF8F5] px-3 py-1.5 flex items-center justify-between gap-2">
                 <div>
                   <span className="block text-[9px] font-extrabold uppercase text-stone-500">
@@ -1446,12 +1571,14 @@ export const PosView: React.FC = () => {
                       ? 'EFECTIVO RECIBIDO'
                       : paymentMethod === 'deposito'
                       ? 'PAGO TARJETA / SPEI'
-                      : 'CARGO A CRÉDITO'}
+                      : 'ANTICIPO RECIBIDO'}
                   </span>
                   <span className="text-base font-black text-[#000000] tabular-nums">
                     {paymentMethod === 'contado'
                       ? fmtMoney(cashReceivedNum)
-                      : fmtMoney(ticketTotal)}
+                      : paymentMethod === 'deposito'
+                      ? fmtMoney(ticketTotal)
+                      : fmtMoney(Math.min(ticketTotal, Math.max(0, cashReceivedNum)))}
                   </span>
                 </div>
 
@@ -1462,7 +1589,7 @@ export const PosView: React.FC = () => {
                         ? 'CAMBIO A ENTREGAR'
                         : 'FALTANTE'
                       : paymentMethod === 'credito'
-                      ? 'SALDO CLIENTE'
+                      ? 'SALDO A CRÉDITO'
                       : 'ESTADO'}
                   </span>
                   <span
@@ -1479,7 +1606,7 @@ export const PosView: React.FC = () => {
                     {paymentMethod === 'contado'
                       ? fmtMoney(Math.abs(changeDue))
                       : paymentMethod === 'credito'
-                      ? fmtMoney(ticketTotal)
+                      ? fmtMoney(Math.max(0, ticketTotal - Math.min(ticketTotal, Math.max(0, cashReceivedNum))))
                       : 'EXACTO'}
                   </span>
                 </div>
@@ -2030,6 +2157,302 @@ export const PosView: React.FC = () => {
         </div>
       )}
 
+      {/* MODAL 4: REGISTRO RÁPIDO DE ABONOS / PAGOS PARCIALES DE CLIENTES EN POS */}
+      {showAbonoModal && (
+        <div className="pos-hide-on-print fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-2xl border border-[#C3A25D]/60 shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto">
+            <div className="bg-[#535B28] text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Wallet className="w-5 h-5 text-[#C3A25D]" />
+                <div>
+                  <h2 className="text-base font-extrabold leading-tight">
+                    Cobrar Abono o Pago de Cliente
+                  </h2>
+                  <p className="text-[11px] text-[#dce4bf]">
+                    Sincronizado automáticamente con Cuentas por Cobrar
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAbonoModal(false)}
+                className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
+                aria-label="Cerrar modal de abonos"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {lastAbonoReceipt ? (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-xl bg-[#f7f8f2] border border-[#dce4bf] text-center space-y-1">
+                    <CheckCircle2 className="w-9 h-9 text-[#535B28] mx-auto" />
+                    <p className="text-sm font-extrabold text-[#000000]">
+                      ¡Abono Registrado Correctamente!
+                    </p>
+                    <p className="text-2xl font-black text-[#535B28] tabular-nums">
+                      {fmtMoney(lastAbonoReceipt.amount)}
+                    </p>
+                    <p className="text-xs text-stone-600">
+                      Cliente: <strong>{lastAbonoReceipt.clientName}</strong> · Nuevo saldo:{' '}
+                      <strong className="text-[#5C1125]">
+                        {fmtMoney(lastAbonoReceipt.balanceAfter)}
+                      </strong>
+                    </p>
+                    {lastAbonoReceipt.remissionFolio && (
+                      <p className="text-[11px] text-stone-500">
+                        Aplicado a: {lastAbonoReceipt.remissionFolio}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        exportClientPaymentReceiptPdf(
+                          lastAbonoReceipt,
+                          salesClients.find((c) => c.id === lastAbonoReceipt.clientId)
+                        )
+                      }
+                      className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs font-bold cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4 text-[#C3A25D]" />
+                      <span>Descargar Comprobante PDF</span>
+                    </button>
+                    <a
+                      href={`https://wa.me/${(
+                        salesClients.find((c) => c.id === lastAbonoReceipt.clientId)?.phone || ''
+                      ).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                        [
+                          `*AROMA FLOWER — COMPROBANTE DE ABONO*`,
+                          `Cliente: ${lastAbonoReceipt.clientName}`,
+                          `Fecha: ${lastAbonoReceipt.paymentDate}`,
+                          `Monto recibido: ${fmtMoney(lastAbonoReceipt.amount)} (${lastAbonoReceipt.paymentMethod})`,
+                          lastAbonoReceipt.remissionFolio
+                            ? `Aplicado a: ${lastAbonoReceipt.remissionFolio}`
+                            : '',
+                          `Saldo restante: *${fmtMoney(lastAbonoReceipt.balanceAfter)}*`,
+                          `¡Gracias por su pago!`,
+                        ]
+                          .filter(Boolean)
+                          .join('\n')
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-bold"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>Enviar por WhatsApp</span>
+                    </a>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLastAbonoReceipt(null);
+                      setAbonoAmountStr('');
+                      setAbonoRef('');
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-[#FAF8F5] hover:bg-stone-100 border border-stone-200 text-xs font-bold text-[#000000] cursor-pointer"
+                  >
+                    Registrar otro abono
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!selectedAbonoClient) {
+                      showToast('Selecciona un cliente para registrar el abono.', 'error');
+                      return;
+                    }
+                    const amt = parseFloat(abonoAmountStr.replace(/[^0-9.]/g, '')) || 0;
+                    if (amt <= 0) {
+                      showToast('Ingresa un monto mayor a $0.', 'error');
+                      return;
+                    }
+                    setIsSavingAbono(true);
+                    const noteObj = selectedAbonoClientPendingNotes.find(
+                      (n) => n.id === abonoNoteId
+                    );
+                    const res = await addClientPayment({
+                      clientId: selectedAbonoClient.id,
+                      clientName: selectedAbonoClient.name,
+                      remissionNoteId: noteObj?.id || undefined,
+                      remissionFolio: noteObj?.folio || undefined,
+                      paymentDate: todayIso(),
+                      paymentType: abonoType,
+                      paymentMethod: abonoMethod,
+                      amount: amt,
+                      reference: abonoRef.trim() || 'Cobrado en Caja POS',
+                      notes: `Registrado desde POS por ${currentUser?.fullName || 'Caja'}`,
+                    });
+                    setIsSavingAbono(false);
+                    if (!res.ok || !res.entry) {
+                      showToast(res.error || 'No se pudo registrar el abono.', 'error');
+                      return;
+                    }
+                    setLastAbonoReceipt(res.entry);
+                    showToast(`Abono de ${fmtMoney(amt)} registrado a ${selectedAbonoClient.name}.`);
+                  }}
+                  className="space-y-3"
+                >
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Cliente
+                    </label>
+                    <select
+                      value={abonoClientId}
+                      onChange={(e) => {
+                        setAbonoClientId(e.target.value);
+                        setAbonoNoteId('');
+                        setAbonoAmountStr('');
+                      }}
+                      className="w-full px-3 py-2.5 border border-stone-300 rounded-xl text-xs sm:text-sm font-bold bg-white"
+                    >
+                      <option value="">Selecciona un cliente...</option>
+                      {[...salesClients]
+                        .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} — Saldo: {fmtMoney(c.balance)}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  {selectedAbonoClient && (
+                    <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#C3A25D]/50 flex items-center justify-between">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase text-stone-500">
+                          Saldo Pendiente Actual
+                        </span>
+                        <span className="text-lg font-black text-[#5C1125] tabular-nums">
+                          {fmtMoney(selectedAbonoClient.balance)}
+                        </span>
+                      </div>
+                      <span className="text-xs font-bold text-stone-600">
+                        {selectedAbonoClientPendingNotes.length} nota(s) pendiente(s)
+                      </span>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Aplicar a Nota (Opcional)
+                    </label>
+                    <select
+                      value={abonoNoteId}
+                      onChange={(e) => {
+                        const nid = e.target.value;
+                        setAbonoNoteId(nid);
+                        if (abonoType === 'pago_total') {
+                          const targetNote = selectedAbonoClientPendingNotes.find(
+                            (n) => n.id === nid
+                          );
+                          setAbonoAmountStr(
+                            String(targetNote ? targetNote.balanceDue : selectedAbonoClient?.balance || '')
+                          );
+                        }
+                      }}
+                      className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs font-bold bg-white"
+                    >
+                      <option value="">
+                        Abono a saldo general (salda notas más antiguas automáticamente)
+                      </option>
+                      {selectedAbonoClientPendingNotes.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.folio} ({n.noteDate}) — Pendiente: {fmtMoney(n.balanceDue)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        Tipo de Pago
+                      </label>
+                      <select
+                        value={abonoType}
+                        onChange={(e) => {
+                          const t = e.target.value as ClientPaymentType;
+                          setAbonoType(t);
+                          if (t === 'pago_total' && selectedAbonoClient) {
+                            const targetNote = selectedAbonoClientPendingNotes.find(
+                              (n) => n.id === abonoNoteId
+                            );
+                            setAbonoAmountStr(
+                              String(targetNote ? targetNote.balanceDue : selectedAbonoClient.balance)
+                            );
+                          }
+                        }}
+                        className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs font-bold bg-white"
+                      >
+                        <option value="abono">Abono Parcial</option>
+                        <option value="pago_total">Pago Total</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        Método de Pago
+                      </label>
+                      <select
+                        value={abonoMethod}
+                        onChange={(e) => setAbonoMethod(e.target.value as ClientPaymentMethod)}
+                        className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs font-bold bg-white"
+                      >
+                        <option value="efectivo">Efectivo</option>
+                        <option value="deposito">Depósito</option>
+                        <option value="transferencia">Transferencia SPEI</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Monto a Abonar ($ MXN)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={abonoAmountStr}
+                      onChange={(e) => setAbonoAmountStr(e.target.value.replace(/[^0-9.]/g, ''))}
+                      placeholder="0.00"
+                      className="no-spinner w-full px-3 py-2.5 border border-stone-300 rounded-xl text-base font-black text-[#5C1125]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Referencia / Nota (Opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={abonoRef}
+                      onChange={(e) => setAbonoRef(e.target.value)}
+                      placeholder="Ej. Efectivo caja / SPEI 4521"
+                      className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSavingAbono || !selectedAbonoClient}
+                    className="w-full py-3 rounded-xl bg-[#535B28] hover:bg-[#3f461d] disabled:bg-stone-300 text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+                  >
+                    {isSavingAbono ? 'Registrando abono...' : 'Registrar Abono y Actualizar Saldo'}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* THERMAL 80MM PRINT-ONLY CONTAINER (VISIBLE ONLY IN @media print) */}
       <div className="pos-thermal-print-only">
         {printMode === 'ticket' && printReceiptData && (
@@ -2087,6 +2510,8 @@ export const PosView: React.FC = () => {
                     ? 'EFECTIVO'
                     : printReceiptData.note.paymentMethod === 'deposito'
                     ? 'TARJETA / SPEI'
+                    : printReceiptData.note.paymentStatus === 'parcial'
+                    ? 'PAGO PARCIAL'
                     : 'CRÉDITO'}
                 </span>
               </div>
@@ -2099,6 +2524,18 @@ export const PosView: React.FC = () => {
                   <div className="flex justify-between">
                     <span>CAMBIO:</span>
                     <span>{fmtMoney(printReceiptData.changeDue)}</span>
+                  </div>
+                </>
+              )}
+              {printReceiptData.note.paymentMethod === 'credito' && (
+                <>
+                  <div className="flex justify-between">
+                    <span>ANTICIPO / PAGADO:</span>
+                    <span>{fmtMoney(printReceiptData.note.paidAmount)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold">
+                    <span>SALDO PENDIENTE:</span>
+                    <span>{fmtMoney(printReceiptData.note.balanceDue)}</span>
                   </div>
                 </>
               )}

@@ -129,6 +129,7 @@ export const DailyProductionView: React.FC = () => {
   } = useGreenhouse();
 
   const isAdminView = activeRole === 'admin' && currentUser?.role === 'admin';
+  const isInventoryOnlyRole = !isAdminView && (activeRole === 'ventas' || activeRole === 'pos');
 
   // Selected date (shared across capture & admin consolidation)
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDate);
@@ -138,7 +139,9 @@ export const DailyProductionView: React.FC = () => {
     'inventario' | 'consolidado' | 'empleados' | 'historico' | 'capturar'
   >('inventario');
   // Employee sub-tabs: 'captura' | 'inventario' | 'historial'
-  const [empTab, setEmpTab] = useState<'captura' | 'inventario' | 'historial'>('captura');
+  const [empTab, setEmpTab] = useState<'captura' | 'inventario' | 'historial'>(
+    isInventoryOnlyRole ? 'inventario' : 'captura'
+  );
 
   // Historical & per-employee filter state (Admin)
   const [histEmployeeId, setHistEmployeeId] = useState<string>('ALL');
@@ -1786,6 +1789,9 @@ export const DailyProductionView: React.FC = () => {
           {/* Admin Tab 4: Capture / Edit for any employee */}
           {adminTab === 'capturar' && renderCaptureForm()}
         </>
+      ) : isInventoryOnlyRole ? (
+        /* ================= VENTAS / POS READ-ONLY LIVE INVENTORY VIEW ================= */
+        renderGeneralInventoryPanel()
       ) : (
         /* ================= EMPLOYEE PRODUCTION VIEW ================= */
         <>

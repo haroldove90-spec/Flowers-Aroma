@@ -22,7 +22,7 @@ import {
   AppUserRole,
   DEFAULT_PRODUCTION_MODULES,
   ROLE_BITACORA_MODULES,
-  ROLE_POS_ONLY_MODULES,
+  ROLE_POS_MODULES,
   ROLE_VENTAS_MODULES,
   getUserRoleDisplayInfo,
 } from '../../types/greenhouse';
@@ -30,6 +30,7 @@ import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
 import {
   exportAllAdminRecordsExcel,
   exportAllAdminRecordsPdf,
+  exportClientUpdateGuidePdf,
 } from '../../utils/exportReports';
 
 export const AdminRoleView: React.FC = () => {
@@ -111,7 +112,7 @@ export const AdminRoleView: React.FC = () => {
       setSelectedModules([...ROLE_VENTAS_MODULES]);
     } else if (preset === 'rol_pos') {
       setRole('produccion');
-      setSelectedModules([...ROLE_POS_ONLY_MODULES]);
+      setSelectedModules([...ROLE_POS_MODULES]);
     } else if (preset === 'rol_bitacora') {
       setRole('produccion');
       setSelectedModules([...ROLE_BITACORA_MODULES]);
@@ -155,9 +156,9 @@ export const AdminRoleView: React.FC = () => {
     if (info.roleId === 'admin') {
       setAccessMode('full');
       setSelectedModules([]);
-    } else if (mods.length === 1 && mods[0] === 'pos_caja') {
+    } else if (info.roleId === 'pos') {
       setAccessMode('rol_pos');
-      setSelectedModules([...ROLE_POS_ONLY_MODULES]);
+      setSelectedModules(mods.length > 0 ? mods : [...ROLE_POS_MODULES]);
     } else if (info.roleId === 'bitacora') {
       setAccessMode('rol_bitacora');
       setSelectedModules(mods.length > 0 ? mods : [...ROLE_BITACORA_MODULES]);
@@ -241,24 +242,35 @@ export const AdminRoleView: React.FC = () => {
     <div className="space-y-6 animate-fadeIn">
       {/* Admin Hero Banner (Clean Header - Navigation lives solely in Sidebar/Navbar) */}
       <div className="bg-linear-to-r from-[#5C1125] via-[#430c1b] to-[#000000] text-white p-5 sm:p-6 rounded-2xl shadow-sm border border-[#C3A25D]/30">
-        <div className="flex items-center gap-3.5">
-          <AromaFlowersLogo size="lg" className="shrink-0" />
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[#C3A25D]">
-                Rol Administrador
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#535B28] text-white">
-                Acceso Total
-              </span>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <AromaFlowersLogo size="lg" className="shrink-0" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-[#C3A25D]">
+                  Rol Administrador
+                </span>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#535B28] text-white">
+                  Acceso Total
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5">
+                Panel General de Administración
+              </h1>
+              <p className="text-xs sm:text-sm text-[#d6be83] mt-0.5">
+                Sesión activa: <strong className="text-white">{currentUser?.fullName}</strong> (@{currentUser?.username})
+              </p>
             </div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5">
-              Panel General de Administración
-            </h1>
-            <p className="text-xs sm:text-sm text-[#d6be83] mt-0.5">
-              Sesión activa: <strong className="text-white">{currentUser?.fullName}</strong> (@{currentUser?.username})
-            </p>
           </div>
+
+          <button
+            type="button"
+            onClick={() => exportClientUpdateGuidePdf()}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#C3A25D] hover:bg-[#d6be83] text-[#000000] text-xs font-extrabold shadow-xs transition cursor-pointer shrink-0 self-start md:self-center"
+          >
+            <FileText className="w-4 h-4" />
+            <span>Guía Roles y Alta de Empleados (PDF)</span>
+          </button>
         </div>
       </div>
 
@@ -446,7 +458,7 @@ export const AdminRoleView: React.FC = () => {
                 [
                   { id: 'full', label: 'Rol Admin (Todos)' },
                   { id: 'rol_ventas', label: 'Rol Ventas' },
-                  { id: 'rol_pos', label: 'Rol POS (Independiente)' },
+                  { id: 'rol_pos', label: 'Rol POS (Caja + Dashboard)' },
                   { id: 'rol_bitacora', label: 'Rol Bitácora' },
                   { id: 'custom', label: 'Personalizado' },
                 ] as const
@@ -474,7 +486,7 @@ export const AdminRoleView: React.FC = () => {
               <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
                 {accessMode === 'rol_pos' && (
                   <p className="text-[11px] text-[#5C1125] bg-[#fbf2f4] border border-[#ebccd4] rounded-lg px-2.5 py-1.5 font-medium">
-                    Entra directo al <strong>POS en pantalla completa</strong> como programa independiente para caja, vinculado en tiempo real con inventario, precios, clientes y ventas generales.
+                    Entra directo al <strong>POS (Productos y Calculadora)</strong> y cuenta con el botón <strong>Mi Dashboard</strong> para navegar por sus módulos permitidos (Ventas/Cobranza, Inventario e Histórico).
                   </p>
                 )}
                 <p className="text-[11px] font-bold text-stone-600">

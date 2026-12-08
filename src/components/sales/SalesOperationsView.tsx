@@ -35,6 +35,7 @@ import {
 import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
 import {
   DriverLiquidationSummary,
+  exportClientPaymentReceiptPdf,
   exportClientStatementExcel,
   exportClientStatementPdf,
   exportDriverLiquidationExcel,
@@ -2004,7 +2005,7 @@ export const SalesOperationsView: React.FC = () => {
                       onChange={(e) => setPayNoteId(e.target.value)}
                       className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs font-bold bg-white"
                     >
-                      <option value="">Abono a saldo general</option>
+                      <option value="">Abono a saldo general (salda notas más antiguas)</option>
                       {selectedClientNotes
                         .filter((n) => n.balanceDue > 0)
                         .map((n) => (
@@ -2098,8 +2099,17 @@ export const SalesOperationsView: React.FC = () => {
                             • {p.paymentDate} {p.remissionFolio ? `• Nota ${p.remissionFolio}` : ''} {p.reference ? `• Ref: ${p.reference}` : ''}
                           </span>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2">
                           <span className="font-bold text-stone-700">Saldo después: {fmtMoney(p.balanceAfter)}</span>
+                          <button
+                            type="button"
+                            onClick={() => exportClientPaymentReceiptPdf(p, selectedClient)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#fbf2f4] hover:bg-[#ebccd4] text-[#5C1125] font-bold border border-[#ebccd4] cursor-pointer"
+                            title="Descargar Comprobante PDF de este abono"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>Recibo PDF</span>
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {

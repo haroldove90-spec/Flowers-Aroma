@@ -89,7 +89,23 @@ export const Sidebar: React.FC = () => {
     ];
 
     if (!isFullAdmin) {
-      return allMainModules.filter((item) => canAccessModule(item.id));
+      const roleInfo = getUserRoleDisplayInfo(currentUser);
+      const filtered = allMainModules.filter((item) => {
+        if (!canAccessModule(item.id)) return false;
+        // For Rol Bitácora, Aplicaciones Foliares is already tab #2 inside Bitácora (avoid duplicate sidebar item)
+        if (roleInfo.roleId === 'bitacora' && item.id === 'aplicaciones_foliares') {
+          return false;
+        }
+        return true;
+      });
+      if (roleInfo.roleId === 'pos') {
+        const posItem = filtered.find((i) => i.id === 'pos_caja');
+        const rest = filtered.filter((i) => i.id !== 'pos_caja');
+        return posItem
+          ? [{ ...posItem, label: 'Abrir POS (Caja)' }, ...rest]
+          : rest;
+      }
+      return filtered;
     }
 
     switch (activeRole) {
@@ -105,12 +121,16 @@ export const Sidebar: React.FC = () => {
         ].filter((item) => canAccessModule(item.id));
       case 'pos':
         return [
-          { id: 'pos_caja', label: 'POS (Punto de Venta)', icon: Store },
+          { id: 'pos_caja', label: 'Abrir POS (Caja)', icon: Store },
+          { id: 'ventas_operacion', label: 'Ventas, Remisiones y Cobranza', icon: Truck },
+          { id: 'produccion_dia', label: 'Inventario Disponible', icon: PackageCheck },
+          { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', icon: TrendingUp },
+          { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
+          { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
         ].filter((item) => canAccessModule(item.id));
       case 'bitacora':
         return [
           { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
-          { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares', icon: SprayCan },
           { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
           { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
         ].filter((item) => canAccessModule(item.id));
