@@ -779,7 +779,8 @@ export interface GreenhouseApplicationItem {
   quantityUsed: number; // Cantidad numérica capturada en doseUnit
   doseUnit: string; // 'ml' | 'L' | 'g' | 'kg' | 'pza' | 'paq' | 'Lote'
   stockDeductedQty: number; // Cantidad equivalente en la unidad del inventario para descuento automático
-  objective: string; // OBJETIVO (se auto-llena desde "¿Para qué sirve?", editable)
+  activeIngredient?: string; // INGREDIENTE ACTIVO (se auto-llena al elegir producto, editable)
+  objective: string; // OBJETIVO (plaga/enfermedad a tratar, se auto-llena, editable)
   unitCost: number; // Costo unitario de referencia del insumo
   cost: number; // COSTO de la línea ($ MXN)
 }
@@ -1179,6 +1180,7 @@ export interface FoliarGeneralProductRow {
   id: string;
   productId: string;
   productName: string;
+  activeIngredient?: string;
   objective: string;
   dose: number;
   unit: FoliarDoseUnit;
@@ -1219,6 +1221,7 @@ export interface FoliarParchoneoEntry {
   waterLiters: number;
   productId: string;
   productName: string;
+  activeIngredient?: string;
   objective: string;
   baseDoseAmount: number;
   baseDoseUnit: FoliarDoseUnit;
@@ -1262,6 +1265,7 @@ export interface IrrigationProductRow {
   id: string;
   productId: string;
   productName: string;
+  activeIngredient?: string;
   objective: string;
   dose: number;
   unit: FoliarDoseUnit;
@@ -1349,6 +1353,7 @@ export interface SupplyPriceListItem {
   priceMxn: number | null; // Precio (MXN) — null cuando está pendiente por confirmar
   observations: string; // Observaciones
   activeIngredient: string; // Ingrediente activo / composición
+  objective?: string; // Objetivo (plaga o enfermedad a tratar)
   createdAt: string;
   updatedAt?: string;
 }

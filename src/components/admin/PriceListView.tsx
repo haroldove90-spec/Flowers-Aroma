@@ -35,9 +35,12 @@ CREATE TABLE IF NOT EXISTS supply_price_list (
     price_mxn NUMERIC(12, 2),
     observations TEXT DEFAULT '',
     active_ingredient TEXT DEFAULT '',
+    objective TEXT DEFAULT '',
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE supply_price_list ADD COLUMN IF NOT EXISTS objective TEXT DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_supply_price_list_supplier
     ON supply_price_list (supplier_name, product_name);
@@ -172,6 +175,7 @@ const mapMatrixToPriceRows = (matrix: unknown[][]): ParsedPriceRow[] => {
   const priceIdx = findCol(['precio', 'costo', 'mxn', 'importe'], 3);
   const obsIdx = findCol(['observacion', 'nota', 'comentario'], 4);
   const ingIdx = findCol(['ingrediente', 'composicion', 'activo', 'formula'], 5);
+  const objIdx = findCol(['objetivo', 'plaga', 'enfermedad', 'blanco', 'para que sirve'], 6);
 
   const parsed: ParsedPriceRow[] = [];
   for (let i = 1; i < matrix.length; i++) {
@@ -188,6 +192,7 @@ const mapMatrixToPriceRows = (matrix: unknown[][]): ParsedPriceRow[] => {
     const priceMxn = parsePriceCell(row[priceIdx]);
     const observations = fixSpanishEncoding(String(row[obsIdx] ?? ''));
     const activeIngredient = fixSpanishEncoding(String(row[ingIdx] ?? ''));
+    const objective = fixSpanishEncoding(String(row[objIdx] ?? ''));
 
     parsed.push({
       supplierName,
@@ -196,6 +201,7 @@ const mapMatrixToPriceRows = (matrix: unknown[][]): ParsedPriceRow[] => {
       priceMxn,
       observations,
       activeIngredient,
+      objective,
     });
   }
   return parsed;
@@ -233,6 +239,7 @@ export const PriceListView: React.FC = () => {
   const [priceText, setPriceText] = useState('');
   const [observations, setObservations] = useState('');
   const [activeIngredient, setActiveIngredient] = useState('');
+  const [objective, setObjective] = useState('');
   const [isSavingItem, setIsSavingItem] = useState(false);
 
   // Import Preview Modal state
@@ -319,6 +326,7 @@ export const PriceListView: React.FC = () => {
         item.productName.toLowerCase().includes(q) ||
         item.supplierName.toLowerCase().includes(q) ||
         item.activeIngredient.toLowerCase().includes(q) ||
+        (item.objective || '').toLowerCase().includes(q) ||
         item.presentation.toLowerCase().includes(q) ||
         item.observations.toLowerCase().includes(q)
       );
@@ -352,6 +360,7 @@ export const PriceListView: React.FC = () => {
     setPriceText('');
     setObservations('');
     setActiveIngredient('');
+    setObjective('');
     setShowFormModal(true);
   };
 
@@ -363,6 +372,7 @@ export const PriceListView: React.FC = () => {
     setPriceText(item.priceMxn !== null ? String(item.priceMxn) : '');
     setObservations(item.observations);
     setActiveIngredient(item.activeIngredient);
+    setObjective(item.objective || '');
     setShowFormModal(true);
   };
 
@@ -382,6 +392,7 @@ export const PriceListView: React.FC = () => {
         priceMxn: parsedPrice,
         observations: observations.trim(),
         activeIngredient: activeIngredient.trim(),
+        objective: objective.trim(),
       },
       editingId || undefined
     );
@@ -498,6 +509,7 @@ export const PriceListView: React.FC = () => {
       'Precio (MXN)': item.priceMxn !== null ? item.priceMxn : '',
       Observaciones: item.observations,
       'Ingrediente activo / composición': item.activeIngredient,
+      Objetivo: item.objective || '',
     }));
 
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -507,7 +519,8 @@ export const PriceListView: React.FC = () => {
       { wch: 24 },
       { wch: 15 },
       { wch: 24 },
-      { wch: 46 },
+      { wch: 42 },
+      { wch: 28 },
     ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Lista de Precios');
@@ -516,16 +529,17 @@ export const PriceListView: React.FC = () => {
     showToast('ok', `Excel exportado con ${source.length} insumos.`);
   };
 
-  // Download blank template (.xlsx) with exact 6 columns
+  // Download blank template (.xlsx) with exact columns
   const handleDownloadTemplate = () => {
     const sample = [
       {
         Proveedor: 'Innovagro Puebla',
-        Producto: 'Aliette',
-        Presentación: '2 kg',
-        'Precio (MXN)': 874.0,
+        Producto: 'Tocat',
+        Presentación: '1 L',
+        'Precio (MXN)': 1650.0,
         Observaciones: '',
-        'Ingrediente activo / composición': 'Fosetil de aluminio',
+        'Ingrediente activo / composición': 'Metalaxil + Clorotalonil',
+        Objetivo: 'Peronospora',
       },
     ];
     const ws = XLSX.utils.json_to_sheet(sample);
@@ -535,7 +549,8 @@ export const PriceListView: React.FC = () => {
       { wch: 24 },
       { wch: 15 },
       { wch: 24 },
-      { wch: 46 },
+      { wch: 42 },
+      { wch: 28 },
     ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Plantilla Precios');
@@ -575,8 +590,9 @@ export const PriceListView: React.FC = () => {
           'Producto',
           'Presentación',
           'Precio (MXN)',
-          'Observaciones',
           'Ingrediente activo / composición',
+          'Objetivo',
+          'Observaciones',
         ],
       ],
       body: filteredRows.map((item) => [
@@ -584,8 +600,9 @@ export const PriceListView: React.FC = () => {
         item.productName,
         item.presentation,
         fmtMoney(item.priceMxn),
-        item.observations || '—',
         item.activeIngredient || '—',
+        item.objective || '—',
+        item.observations || '—',
       ]),
       styles: { fontSize: 8, cellPadding: 2.2 },
       headStyles: { fillColor: [92, 17, 37], textColor: [255, 255, 255], fontStyle: 'bold' },
@@ -621,6 +638,7 @@ export const PriceListView: React.FC = () => {
         priceMxn: i.priceMxn,
         observations: i.observations,
         activeIngredient: i.activeIngredient,
+        objective: i.objective || '',
       }));
       const res = await importSupplyPriceList(payload, 'replace');
       setIsSyncing(false);
@@ -1028,6 +1046,7 @@ export const PriceListView: React.FC = () => {
                     <th className="py-3 px-4">Presentación</th>
                     <th className="py-3 px-4 text-right">Precio (MXN)</th>
                     <th className="py-3 px-4">Ingrediente activo / composición</th>
+                    <th className="py-3 px-4">Objetivo</th>
                     <th className="py-3 px-4">Observaciones</th>
                     <th className="py-3 px-4 text-right">Acciones</th>
                   </tr>
@@ -1079,7 +1098,10 @@ export const PriceListView: React.FC = () => {
                             <span>{item.activeIngredient || '—'}</span>
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-stone-500 text-xs max-w-[180px]">
+                        <td className="py-3 px-4 text-[#5C1125] font-semibold text-xs max-w-[180px]">
+                          {item.objective || <span className="text-stone-400 font-normal">—</span>}
+                        </td>
+                        <td className="py-3 px-4 text-stone-500 text-xs max-w-[160px]">
                           {item.observations || '—'}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -1160,6 +1182,12 @@ export const PriceListView: React.FC = () => {
                     <div className="text-xs text-stone-700 bg-[#FAF8F5] rounded-xl px-2.5 py-1.5 flex items-start gap-1.5">
                       <FlaskConical className="w-3.5 h-3.5 text-[#535B28] shrink-0 mt-0.5" />
                       <span>{item.activeIngredient}</span>
+                    </div>
+                  )}
+
+                  {item.objective && (
+                    <div className="text-xs font-semibold text-[#5C1125] bg-[#fbf2f4] border border-[#ebccd4]/60 rounded-xl px-2.5 py-1.5">
+                      Objetivo: {item.objective}
                     </div>
                   )}
 
@@ -1404,7 +1432,20 @@ export const PriceListView: React.FC = () => {
                   type="text"
                   value={activeIngredient}
                   onChange={(e) => setActiveIngredient(e.target.value)}
-                  placeholder="Ej. Trifloxistrobina + tebuconazol"
+                  placeholder="Ej. Metalaxil + Clorotalonil"
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300 font-semibold text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-stone-700 mb-1">
+                  Objetivo (plaga o enfermedad a tratar)
+                </label>
+                <input
+                  type="text"
+                  value={objective}
+                  onChange={(e) => setObjective(e.target.value)}
+                  placeholder="Ej. Peronospora, Cenicilla, Botrytis..."
                   className="w-full px-3 py-2 rounded-xl border border-stone-300 font-semibold text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]"
                 />
               </div>

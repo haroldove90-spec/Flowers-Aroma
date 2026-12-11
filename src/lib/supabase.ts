@@ -1549,6 +1549,7 @@ export const mapFoliarParchoneoToDb = (p: FoliarParchoneoEntry) => ({
   water_liters: Number(p.waterLiters || 0),
   product_id: p.productId || '',
   product_name: p.productName || '',
+  active_ingredient: p.activeIngredient || '',
   objective: p.objective || '',
   base_dose_amount: Number(p.baseDoseAmount || 0),
   base_dose_unit: p.baseDoseUnit || 'ml',
@@ -1570,6 +1571,7 @@ export const mapFoliarParchoneoFromDb = (r: any): FoliarParchoneoEntry => ({
   waterLiters: Number(r.water_liters || 0),
   productId: r.product_id || '',
   productName: r.product_name || '',
+  activeIngredient: r.active_ingredient || '',
   objective: r.objective || '',
   baseDoseAmount: Number(r.base_dose_amount || 0),
   baseDoseUnit:
@@ -1677,6 +1679,7 @@ export const mapSupplyPriceListToDb = (item: SupplyPriceListItem) => ({
     : null,
   observations: item.observations || '',
   active_ingredient: item.activeIngredient || '',
+  objective: item.objective || '',
   created_at: item.createdAt || '',
   updated_at: new Date().toISOString(),
 });
@@ -1692,6 +1695,7 @@ export const mapSupplyPriceListFromDb = (r: any): SupplyPriceListItem => ({
       : null,
   observations: r.observations || '',
   activeIngredient: r.active_ingredient || '',
+  objective: r.objective || '',
   createdAt: r.created_at || '',
   updatedAt: r.updated_at || undefined,
 });

@@ -4184,6 +4184,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       waterLiters: Number(input.waterLiters || 0),
       productId: input.productId || '',
       productName: input.productName || '',
+      activeIngredient: (input.activeIngredient || '').trim(),
       objective: (input.objective || '').trim(),
       baseDoseAmount: Number(input.baseDoseAmount || 0),
       baseDoseUnit: input.baseDoseUnit || 'ml',
@@ -4421,6 +4422,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       priceMxn: cleanPrice,
       observations: (input.observations || '').trim(),
       activeIngredient: (input.activeIngredient || '').trim(),
+      objective: (input.objective || '').trim(),
       createdAt: existing?.createdAt || now,
       updatedAt: now,
     };
@@ -4497,6 +4499,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           priceMxn: cleanPrice,
           observations: (it.observations || '').trim(),
           activeIngredient: (it.activeIngredient || '').trim(),
+          objective: (it.objective || '').trim(),
           createdAt: now,
           updatedAt: now,
         };
@@ -6271,6 +6274,7 @@ CREATE TABLE IF NOT EXISTS foliar_parchoneos (
     water_liters NUMERIC(12, 2) NOT NULL DEFAULT 0,
     product_id TEXT DEFAULT '',
     product_name TEXT NOT NULL DEFAULT '',
+    active_ingredient TEXT DEFAULT '',
     objective TEXT NOT NULL DEFAULT '',
     base_dose_amount NUMERIC(12, 4) NOT NULL DEFAULT 0,
     base_dose_unit TEXT NOT NULL DEFAULT 'ml' CHECK (base_dose_unit IN ('ml', 'g', 'kg', 'L')),
@@ -6283,6 +6287,8 @@ CREATE TABLE IF NOT EXISTS foliar_parchoneos (
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE foliar_parchoneos ADD COLUMN IF NOT EXISTS active_ingredient TEXT DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_foliar_parchoneos_date ON foliar_parchoneos (application_date DESC, module_name);
 
@@ -6341,9 +6347,12 @@ CREATE TABLE IF NOT EXISTS supply_price_list (
     price_mxn NUMERIC(12, 2),
     observations TEXT DEFAULT '',
     active_ingredient TEXT DEFAULT '',
+    objective TEXT DEFAULT '',
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE supply_price_list ADD COLUMN IF NOT EXISTS objective TEXT DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_supply_price_list_supplier ON supply_price_list (supplier_name, product_name);
 

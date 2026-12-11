@@ -42,6 +42,7 @@ const createEmptyRow = (): IrrigationProductRow => ({
   id: `irr-row-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
   productId: '',
   productName: '',
+  activeIngredient: '',
   objective: '',
   dose: 0,
   unit: 'ml',
@@ -168,7 +169,13 @@ export const RiegoApplicationsView: React.FC = () => {
   const handleSelectProduct = (rowId: string, productId: string) => {
     const product = productById.get(productId);
     if (!product) {
-      handleUpdateRow(rowId, { productId: '', productName: '', calculatedCost: 0 });
+      handleUpdateRow(rowId, {
+        productId: '',
+        productName: '',
+        activeIngredient: '',
+        objective: '',
+        calculatedCost: 0,
+      });
       return;
     }
     const pres = inferPresentation(product);
@@ -180,8 +187,9 @@ export const RiegoApplicationsView: React.FC = () => {
           ...r,
           productId: product.id,
           productName: product.name,
+          activeIngredient: (product.activeIngredient || '').trim(),
+          objective: (product.purpose || '').trim(),
           unit: defaultUnit,
-          objective: r.objective.trim() ? r.objective : product.purpose || '',
         };
       })
     );
@@ -200,8 +208,19 @@ export const RiegoApplicationsView: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedRows: IrrigationProductRow[] = computedRows
-      .filter((r) => r.productId || r.productName.trim() || r.dose > 0 || r.objective.trim())
-      .map(({ conversionNote: _cn, ...rest }) => rest);
+      .filter(
+        (r) =>
+          r.productId ||
+          r.productName.trim() ||
+          r.dose > 0 ||
+          r.objective.trim() ||
+          (r.activeIngredient || '').trim()
+      )
+      .map(({ conversionNote: _cn, ...rest }) => ({
+        ...rest,
+        activeIngredient: (rest.activeIngredient || '').trim(),
+        objective: (rest.objective || '').trim(),
+      }));
 
     if (cleanedRows.length === 0) {
       showNotice('Agrega al menos un producto y su dosis antes de guardar el riego.', 'warn');
@@ -463,14 +482,15 @@ export const RiegoApplicationsView: React.FC = () => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FAF8F5] border-b border-stone-200 text-xs font-bold text-stone-600">
-                    <th className="py-3 pl-4 pr-3 w-[250px]">Producto</th>
-                    <th className="py-3 px-3 min-w-[200px]">Objetivo (función del producto)</th>
-                    <th className="py-3 px-3 w-[120px] text-right">Dosis</th>
-                    <th className="py-3 px-3 w-[100px]">Unidad</th>
+                    <th className="py-3 pl-4 pr-3 w-[225px]">Producto</th>
+                    <th className="py-3 px-3 min-w-[175px]">Ingrediente activo</th>
+                    <th className="py-3 px-3 min-w-[175px]">Objetivo</th>
+                    <th className="py-3 px-3 w-[110px] text-right">Dosis</th>
+                    <th className="py-3 px-3 w-[95px]">Unidad</th>
                     {canViewAgroCosts && (
-                      <th className="py-3 px-3 w-[180px] text-right">Costo de la dosis aplicada</th>
+                      <th className="py-3 px-3 w-[160px] text-right">Costo de la dosis</th>
                     )}
-                    <th className="py-3 pl-3 pr-4 w-[68px] text-right">Quitar</th>
+                    <th className="py-3 pl-3 pr-4 w-[62px] text-right">Quitar</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
@@ -510,8 +530,21 @@ export const RiegoApplicationsView: React.FC = () => {
                       <td className="py-2.5 px-3">
                         <input
                           type="text"
+                          aria-label="Ingrediente activo"
+                          placeholder="Ej. Metalaxil + Clorotalonil"
+                          value={row.activeIngredient || ''}
+                          onChange={(e) =>
+                            handleUpdateRow(row.id, { activeIngredient: e.target.value })
+                          }
+                          className="w-full h-10 px-3 rounded-lg border border-stone-200 bg-white text-sm text-[#000000] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                        />
+                      </td>
+
+                      <td className="py-2.5 px-3">
+                        <input
+                          type="text"
                           list="riego-objective-suggestions"
-                          placeholder="Ej. Enraizamiento, Nutrición, Desinfección..."
+                          placeholder="Ej. Peronospora, Enraizamiento, Nutrición..."
                           value={row.objective}
                           onChange={(e) =>
                             handleUpdateRow(row.id, { objective: e.target.value })
@@ -609,7 +642,7 @@ export const RiegoApplicationsView: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                         Producto
@@ -630,12 +663,27 @@ export const RiegoApplicationsView: React.FC = () => {
 
                     <div>
                       <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                        Objetivo (función del producto)
+                        Ingrediente activo
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej. Metalaxil + Clorotalonil"
+                        value={row.activeIngredient || ''}
+                        onChange={(e) =>
+                          handleUpdateRow(row.id, { activeIngredient: e.target.value })
+                        }
+                        className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-white text-sm text-[#000000]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                        Objetivo
                       </label>
                       <input
                         type="text"
                         list="riego-objective-suggestions"
-                        placeholder="Ej. Nutrición, Enraizamiento..."
+                        placeholder="Ej. Peronospora, Nutrición..."
                         value={row.objective}
                         onChange={(e) =>
                           handleUpdateRow(row.id, { objective: e.target.value })
@@ -872,16 +920,21 @@ export const RiegoApplicationsView: React.FC = () => {
                             key={r.id}
                             className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg border border-stone-100"
                           >
-                            <div>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                               <span className="font-bold text-[#000000]">
                                 {r.productName || 'Producto'}
                               </span>
-                              <span className="text-stone-600 font-semibold ml-1.5 tabular-nums">
+                              <span className="text-stone-600 font-semibold tabular-nums">
                                 ({r.dose} {r.unit})
                               </span>
+                              {r.activeIngredient && (
+                                <span className="text-stone-500">
+                                  &bull; I.A.: <strong className="font-semibold text-stone-700">{r.activeIngredient}</strong>
+                                </span>
+                              )}
                               {r.objective && (
-                                <span className="text-stone-500 ml-1.5">
-                                  &bull; Obj: {r.objective}
+                                <span className="text-[#5C1125] font-semibold">
+                                  &bull; Objetivo: {r.objective}
                                 </span>
                               )}
                             </div>

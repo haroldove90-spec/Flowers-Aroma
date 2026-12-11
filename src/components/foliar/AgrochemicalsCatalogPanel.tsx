@@ -44,6 +44,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
   const [unit, setUnit] = useState<FoliarDoseUnit>('L');
   const [unitCost, setUnitCost] = useState('');
   const [category, setCategory] = useState('Fungicida');
+  const [activeIngredient, setActiveIngredient] = useState('');
   const [purpose, setPurpose] = useState('');
   const [recommendedDose, setRecommendedDose] = useState('');
   const [saving, setSaving] = useState(false);
@@ -71,6 +72,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
     setUnit('L');
     setUnitCost('');
     setCategory('Fungicida');
+    setActiveIngredient('');
     setPurpose('');
     setRecommendedDose('');
   };
@@ -84,6 +86,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
     setUnit(normUnit);
     setUnitCost(String(item.unitCost || ''));
     setCategory(item.category || 'Agroquímico');
+    setActiveIngredient(item.activeIngredient || '');
     setPurpose(item.purpose || '');
     setRecommendedDose(item.recommendedDose || '');
     setMessage(null);
@@ -124,9 +127,9 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
         category: category.trim() || 'Agroquímico',
         unit,
         presentation,
-        purpose: purpose.trim() || existing?.purpose || '',
-        activeIngredient: existing?.activeIngredient || '',
-        recommendedDose: recommendedDose.trim() || existing?.recommendedDose || '',
+        purpose: purpose.trim(),
+        activeIngredient: activeIngredient.trim(),
+        recommendedDose: recommendedDose.trim(),
         stock: existing?.stock ?? 0,
         minStock: existing?.minStock ?? 1,
         unitCost: numericCost,
@@ -294,11 +297,24 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
 
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  Objetivo / Plaga principal
+                  Ingrediente activo
                 </label>
                 <input
                   type="text"
-                  placeholder="Ej. Control de cenicilla, peronospora o adherente"
+                  placeholder="Ej. Metalaxil + Clorotalonil"
+                  value={activeIngredient}
+                  onChange={(e) => setActiveIngredient(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  Objetivo (plaga o enfermedad a tratar)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Peronospora, Cenicilla, Botrytis..."
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
                   className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
@@ -356,7 +372,8 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                   <thead>
                     <tr className="bg-[#FAF8F5] border-b border-stone-200 text-xs font-bold text-stone-600">
                       <th className="py-2.5 px-4">Producto</th>
-                      <th className="py-2.5 px-3 min-w-[180px]">Objetivo</th>
+                      <th className="py-2.5 px-3 min-w-[160px]">Ingrediente activo</th>
+                      <th className="py-2.5 px-3 min-w-[150px]">Objetivo</th>
                       <th className="py-2.5 px-3">Presentación</th>
                       <th className="py-2.5 px-3 text-right">Costo presentación</th>
                       <th className="py-2.5 px-3 text-right">Costo de la dosis</th>
@@ -378,11 +395,6 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                                 Lista de Precios{item.supplier ? ` · ${item.supplier}` : ''}
                               </div>
                             )}
-                            {item.activeIngredient && (
-                              <div className="text-[11px] text-stone-500">
-                                I.A.: {item.activeIngredient}
-                              </div>
-                            )}
                             {item.recommendedDose && (
                               <div className="text-[11px] text-stone-500">
                                 {item.recommendedDose}
@@ -390,7 +402,10 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                             )}
                           </td>
                           <td className="py-2.5 px-3 text-xs text-stone-700">
-                            {item.purpose || <span className="text-stone-400">Sin objetivo registrado</span>}
+                            {item.activeIngredient || <span className="text-stone-400">—</span>}
+                          </td>
+                          <td className="py-2.5 px-3 text-xs font-semibold text-[#5C1125]">
+                            {item.purpose || <span className="text-stone-400 font-normal">Sin objetivo</span>}
                           </td>
                           <td className="py-2.5 px-3 text-xs font-medium text-stone-700 whitespace-nowrap">
                             {pres === 'polvo' ? 'Polvo' : 'Líquido'} ({eff.unit})
@@ -429,7 +444,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                     })}
                     {agrochemicals.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-sm text-stone-500">
+                        <td colSpan={7} className="py-8 text-center text-sm text-stone-500">
                           No se encontraron agroquímicos con esa búsqueda.
                         </td>
                       </tr>

@@ -26,6 +26,7 @@ import {
   getTodayLocalISO,
   inferPresentation,
   normalizeTlapizacoName,
+  parseRecommendedDoseFromText,
   resolveEffectivePurchaseCost,
   round2,
 } from '../../utils/foliarCalculations';
@@ -69,13 +70,18 @@ export const ParchoneoCalculatorView: React.FC = () => {
     return Array.from(set);
   }, [aromaProducts]);
 
-  // Form state (10 fields per specification)
+  // Form state
   const [applicationDate, setApplicationDate] = useState<string>(() => getTodayLocalISO());
   const [moduleName, setModuleName] = useState<string>(FOLIAR_PARCHONEO_MODULES[0]);
   const [variety, setVariety] = useState<string>('');
   const [waterLiters, setWaterLiters] = useState<string>('30');
   const [productId, setProductId] = useState<string>(() => agrochemicals[0]?.id || '');
-  const [objective, setObjective] = useState<string>('');
+  const [activeIngredient, setActiveIngredient] = useState<string>(
+    () => (agrochemicals[0]?.activeIngredient || '').trim()
+  );
+  const [objective, setObjective] = useState<string>(
+    () => (agrochemicals[0]?.purpose || '').trim()
+  );
   const [baseDoseAmount, setBaseDoseAmount] = useState<string>('50');
   const [baseDoseUnit, setBaseDoseUnit] = useState<FoliarDoseUnit>('ml');
   const [baseWaterLiters, setBaseWaterLiters] = useState<string>('200');
@@ -95,10 +101,20 @@ export const ParchoneoCalculatorView: React.FC = () => {
   const handleProductChange = (nextId: string) => {
     setProductId(nextId);
     const prod = agrochemicals.find((p) => p.id === nextId);
-    if (prod) {
-      const pres = inferPresentation(prod);
-      setBaseDoseUnit(pres === 'polvo' ? 'g' : 'ml');
+    if (!prod) {
+      setActiveIngredient('');
+      setObjective('');
+      return;
     }
+    const pres = inferPresentation(prod);
+    const parsedRec = parseRecommendedDoseFromText(prod.recommendedDose);
+    setBaseDoseUnit(parsedRec?.unit || (pres === 'polvo' ? 'g' : 'ml'));
+    if (parsedRec) {
+      setBaseDoseAmount(String(parsedRec.amount));
+      setBaseWaterLiters(String(parsedRec.waterLiters));
+    }
+    setActiveIngredient((prod.activeIngredient || '').trim());
+    setObjective((prod.purpose || '').trim());
   };
 
   // Real-time Rule-of-Three & Cost Calculation
@@ -141,7 +157,8 @@ export const ParchoneoCalculatorView: React.FC = () => {
       waterLiters: Number(waterLiters || 0),
       productId: selectedProduct.id,
       productName: selectedProduct.name,
-      objective: objective.trim() || selectedProduct.purpose || 'Control fitosanitario',
+      activeIngredient: activeIngredient.trim(),
+      objective: objective.trim(),
       baseDoseAmount: Number(baseDoseAmount || 0),
       baseDoseUnit,
       baseWaterLiters: Number(baseWaterLiters || 200),
@@ -303,8 +320,8 @@ export const ParchoneoCalculatorView: React.FC = () => {
             </div>
           </div>
 
-          {/* Row 2: Producto, Objetivo, Dosis recomendada base */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Row 2: Producto, Ingrediente activo, Objetivo */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {/* 5. Producto */}
             <div>
               <label
@@ -343,29 +360,50 @@ export const ParchoneoCalculatorView: React.FC = () => {
               </select>
             </div>
 
-            {/* 6. Objetivo */}
+            {/* 6. Ingrediente activo */}
+            <div>
+              <label
+                htmlFor="parchoneo-active-ingredient"
+                className="block text-xs font-semibold text-stone-600 mb-1.5"
+              >
+                6. Ingrediente activo
+              </label>
+              <input
+                id="parchoneo-active-ingredient"
+                type="text"
+                placeholder="Ej. Metalaxil + Clorotalonil"
+                value={activeIngredient}
+                onChange={(e) => setActiveIngredient(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm text-[#000000] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+              />
+            </div>
+
+            {/* 7. Objetivo */}
             <div>
               <label
                 htmlFor="parchoneo-objective"
                 className="block text-xs font-semibold text-stone-600 mb-1.5"
               >
-                6. Objetivo
+                7. Objetivo (plaga o enfermedad)
               </label>
               <input
                 id="parchoneo-objective"
                 type="text"
                 list="parchoneo-objective-suggestions"
-                placeholder="Ej. Cenicilla, Peronospora..."
+                placeholder="Ej. Peronospora, Cenicilla..."
                 value={objective}
                 onChange={(e) => setObjective(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm text-[#000000] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
               />
             </div>
+          </div>
 
-            {/* 7. Dosis recomendada base: [Cantidad base] por cada [Litros base] */}
-            <div className="sm:col-span-2">
+          {/* Row 3: Dosis recomendada base */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* 8. Dosis recomendada base: [Cantidad base] por cada [Litros base] */}
+            <div>
               <label className="block text-xs font-semibold text-stone-600 mb-1.5">
-                7. Dosis recomendada base (referencia del fabricante)
+                8. Dosis recomendada base (referencia del fabricante)
               </label>
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                 <input
@@ -554,7 +592,9 @@ export const ParchoneoCalculatorView: React.FC = () => {
                   <th className="py-3 pl-5 pr-3">Fecha</th>
                   <th className="py-3 px-3">Módulo</th>
                   <th className="py-3 px-3">Variedad</th>
-                  <th className="py-3 px-3">Producto / Objetivo</th>
+                  <th className="py-3 px-3">Producto</th>
+                  <th className="py-3 px-3">Ingrediente activo</th>
+                  <th className="py-3 px-3">Objetivo</th>
                   <th className="py-3 px-3 text-right">Agua</th>
                   <th className="py-3 px-3 text-right">Ref. Base</th>
                   <th className="py-3 px-3 text-right">Dosis Real</th>
@@ -574,11 +614,14 @@ export const ParchoneoCalculatorView: React.FC = () => {
                     <td className="py-3 px-3 font-medium text-[#000000]">
                       {item.variety || 'General'}
                     </td>
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-[#000000]">{item.productName}</div>
-                      {item.objective && (
-                        <div className="text-xs text-stone-500">{item.objective}</div>
-                      )}
+                    <td className="py-3 px-3 font-bold text-[#000000]">
+                      {item.productName}
+                    </td>
+                    <td className="py-3 px-3 text-xs text-stone-700">
+                      {item.activeIngredient || <span className="text-stone-400">—</span>}
+                    </td>
+                    <td className="py-3 px-3 text-xs font-semibold text-[#5C1125]">
+                      {item.objective || <span className="text-stone-400 font-normal">—</span>}
                     </td>
                     <td className="py-3 px-3 text-right font-semibold text-stone-700 tabular-nums whitespace-nowrap">
                       {item.waterLiters} L

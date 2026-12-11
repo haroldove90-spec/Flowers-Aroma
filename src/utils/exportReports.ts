@@ -2582,6 +2582,7 @@ export function exportSuppliesAndAppsExcel(
       'Tipo',
       'No.',
       'Producto',
+      'Ingrediente activo',
       'Dosis',
       'Objetivo',
       'Costo Línea',
@@ -2599,6 +2600,7 @@ export function exportSuppliesAndAppsExcel(
             {
               lineNo: 1,
               productName: a.supplyName,
+              activeIngredient: '',
               dose: a.doseUsed || `${a.quantityUsed} ${a.unit}`,
               objective: a.supplyPurpose,
               cost: a.totalCost,
@@ -2613,6 +2615,7 @@ export function exportSuppliesAndAppsExcel(
         a.applicationType === 'fertilizacion' ? 'NUTRICIÓN' : a.applicationType.toUpperCase(),
         it.lineNo || idx + 1,
         it.productName,
+        it.activeIngredient || '',
         it.dose,
         it.objective,
         Number(it.cost || 0),
@@ -2647,12 +2650,13 @@ export function exportSuppliesAndAppsPdf(
 
   autoTable(doc, {
     startY: 32,
-    head: [['Insumo', 'Área', 'Categoría', '¿Para qué sirve?', 'Stock', 'Costo Unit.']],
+    head: [['Insumo', 'Área', 'Categoría', 'Ingrediente activo', 'Objetivo', 'Stock', 'Costo Unit.']],
     body: items.map((i) => [
       i.name,
       i.area.toUpperCase(),
       i.category,
-      i.purpose,
+      i.activeIngredient || '—',
+      i.purpose || '—',
       `${i.stock} ${i.unit}`,
       fmtMoney(i.unitCost),
     ]),
@@ -2660,7 +2664,7 @@ export function exportSuppliesAndAppsPdf(
     headStyles: { fillColor: BURGUNDY, textColor: 255, fontSize: 8 },
     alternateRowStyles: { fillColor: CREAM },
     styles: { fontSize: 7.3, cellPadding: 1.8 },
-    columnStyles: { 3: { cellWidth: 105 } },
+    columnStyles: { 3: { cellWidth: 50 }, 4: { cellWidth: 55 } },
   });
 
   doc.addPage();
@@ -2678,6 +2682,7 @@ export function exportSuppliesAndAppsPdf(
             {
               lineNo: 1,
               productName: a.supplyName,
+              activeIngredient: '',
               dose: a.doseUsed || `${a.quantityUsed} ${a.unit}`,
               objective: a.supplyPurpose,
               cost: a.totalCost,
@@ -2691,8 +2696,9 @@ export function exportSuppliesAndAppsPdf(
         idx === 0 ? (a.applicationType === 'fertilizacion' ? 'NUTRICIÓN' : a.applicationType.toUpperCase()) : '',
         it.lineNo || idx + 1,
         it.productName,
+        it.activeIngredient || '—',
         it.dose,
-        it.objective,
+        it.objective || '—',
         fmtMoney(it.cost),
       ]);
     });
@@ -2700,14 +2706,14 @@ export function exportSuppliesAndAppsPdf(
 
   autoTable(doc, {
     startY: 22,
-    head: [['Fecha', 'Unidad', 'Módulo', 'Tipo', 'No.', 'Producto', 'Dosis', 'Objetivo', 'Costo']],
-    body: flatRows.length > 0 ? flatRows : [['—', 'Sin aplicaciones registradas', '—', '—', '—', '—', '—', '—', '$0.00']],
-    foot: [['', '', '', '', '', '', '', 'COSTO TOTAL BITÁCORA', fmtMoney(totApps)]],
+    head: [['Fecha', 'Unidad', 'Módulo', 'Tipo', 'No.', 'Producto', 'Ingrediente activo', 'Dosis', 'Objetivo', 'Costo']],
+    body: flatRows.length > 0 ? flatRows : [['—', 'Sin aplicaciones registradas', '—', '—', '—', '—', '—', '—', '—', '$0.00']],
+    foot: [['', '', '', '', '', '', '', '', 'COSTO TOTAL BITÁCORA', fmtMoney(totApps)]],
     theme: 'grid',
     headStyles: { fillColor: OLIVE, textColor: 255, fontSize: 7.5 },
     footStyles: { fillColor: BLACK, textColor: [195, 162, 93], fontSize: 8, fontStyle: 'bold' },
-    styles: { fontSize: 7.2, cellPadding: 1.6 },
-    columnStyles: { 4: { halign: 'center', cellWidth: 10 }, 7: { cellWidth: 78 }, 8: { halign: 'right' } },
+    styles: { fontSize: 7.1, cellPadding: 1.5 },
+    columnStyles: { 4: { halign: 'center', cellWidth: 9 }, 6: { cellWidth: 42 }, 8: { cellWidth: 44 }, 9: { halign: 'right' } },
   });
 
   addPdfPageFooters(doc);

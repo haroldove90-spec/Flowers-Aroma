@@ -86,6 +86,7 @@ interface DraftAppRow {
   customProductName: string;
   qtyStr: string;
   doseUnit: string;
+  activeIngredient: string;
   objective: string;
   costStr: string;
   manualCost: boolean;
@@ -97,6 +98,7 @@ const createEmptyAppRow = (index: number): DraftAppRow => ({
   customProductName: '',
   qtyStr: '',
   doseUnit: 'ml',
+  activeIngredient: '',
   objective: '',
   costStr: '',
   manualCost: false,
@@ -465,6 +467,7 @@ export const SuppliesAndAppsView: React.FC = () => {
           supplyItemId: '',
           customProductName: '',
           qtyStr: '',
+          activeIngredient: '',
           objective: '',
           costStr: '',
           manualCost: false,
@@ -475,6 +478,8 @@ export const SuppliesAndAppsView: React.FC = () => {
           ...row,
           supplyItemId: '__custom__',
           doseUnit: row.doseUnit || 'ml',
+          activeIngredient: '',
+          objective: '',
           manualCost: true,
         };
       }
@@ -487,7 +492,8 @@ export const SuppliesAndAppsView: React.FC = () => {
         supplyItemId: nextSupplyId,
         customProductName: '',
         doseUnit: defaultUnit,
-        objective: found?.purpose || row.objective,
+        activeIngredient: (found?.activeIngredient || '').trim(),
+        objective: (found?.purpose || '').trim(),
         costStr: qtyNum > 0 ? String(autoCost) : row.costStr,
         manualCost: false,
       };
@@ -560,13 +566,17 @@ export const SuppliesAndAppsView: React.FC = () => {
     const clonedRows: DraftAppRow[] = Array.from({ length: minRows }, (_, idx) => {
       const it = sourceItems[idx];
       if (!it) return createEmptyAppRow(idx);
-      const existsInStock = Boolean(it.supplyItemId && supplyItems.some((s) => s.id === it.supplyItemId));
+      const matchedSupply = it.supplyItemId
+        ? supplyItems.find((s) => s.id === it.supplyItemId)
+        : undefined;
+      const existsInStock = Boolean(matchedSupply);
       return {
         rowKey: `dup-${Date.now()}-${idx}`,
         supplyItemId: existsInStock ? String(it.supplyItemId) : '__custom__',
         customProductName: existsInStock ? '' : it.productName,
         qtyStr: it.quantityUsed ? String(it.quantityUsed) : '',
         doseUnit: it.doseUnit || 'ml',
+        activeIngredient: it.activeIngredient || matchedSupply?.activeIngredient || '',
         objective: it.objective || '',
         costStr: it.cost ? String(it.cost) : '',
         manualCost: !existsInStock,
@@ -592,13 +602,14 @@ export const SuppliesAndAppsView: React.FC = () => {
               lineNo: 1,
               productName: app.supplyName,
               dose: app.doseUsed || `${app.quantityUsed} ${app.unit}`,
+              activeIngredient: '',
               objective: app.supplyPurpose,
               cost: app.totalCost,
             },
           ];
     const lines = items.map(
       (it, idx) =>
-        `${idx + 1}. *${it.productName}* — Dosis: ${it.dose} | Objetivo: ${it.objective || 'General'} | Costo: ${fmtMoney(it.cost)}`
+        `${idx + 1}. *${it.productName}*${it.activeIngredient ? ` (${it.activeIngredient})` : ''} — Dosis: ${it.dose} | Objetivo: ${it.objective || 'General'} | Costo: ${fmtMoney(it.cost)}`
     );
     return [
       `*AROMA FLOWER — HOJA DE ${typeLabel}*`,
@@ -665,7 +676,8 @@ export const SuppliesAndAppsView: React.FC = () => {
         quantityUsed: qtyNum,
         doseUnit: row.doseUnit || linked?.unit || 'L',
         stockDeductedQty,
-        objective: row.objective.trim() || linked?.purpose || 'Aplicación operativa',
+        activeIngredient: row.activeIngredient.trim(),
+        objective: row.objective.trim(),
         unitCost: Number(linked?.unitCost || 0),
         cost: lineCost,
       });
@@ -1562,13 +1574,14 @@ export const SuppliesAndAppsView: React.FC = () => {
               {/* Tabla 1 a 8: No. | PRODUCTO | DOSIS | OBJETIVO | COSTO */}
               <div className="border border-stone-300 rounded-xl overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs border-collapse min-w-[820px]">
+                  <table className="w-full text-xs border-collapse min-w-[960px]">
                     <thead>
                       <tr className="bg-[#5C1125] text-white text-[11px] font-extrabold uppercase tracking-wider">
                         <th className="py-2.5 px-2.5 text-center w-12 border-r border-[#752036]">No.</th>
-                        <th className="py-2.5 px-3 text-left w-60 border-r border-[#752036]">Producto</th>
-                        <th className="py-2.5 px-3 text-left w-44 border-r border-[#752036]">Dosis</th>
-                        <th className="py-2.5 px-3 text-left border-r border-[#752036]">Objetivo (¿Para qué sirve?)</th>
+                        <th className="py-2.5 px-3 text-left w-56 border-r border-[#752036]">Producto</th>
+                        <th className="py-2.5 px-3 text-left w-44 border-r border-[#752036]">Ingrediente activo</th>
+                        <th className="py-2.5 px-3 text-left w-40 border-r border-[#752036]">Dosis</th>
+                        <th className="py-2.5 px-3 text-left border-r border-[#752036]">Objetivo (plaga / enfermedad)</th>
                         <th className="py-2.5 px-3 text-right w-32 border-r border-[#752036]">Costo ($)</th>
                         <th className="py-2.5 px-2 text-center w-10"></th>
                       </tr>
@@ -1622,6 +1635,26 @@ export const SuppliesAndAppsView: React.FC = () => {
                                   Sugerida: {linkedSupply.recommendedDose}
                                 </p>
                               )}
+                            </td>
+
+                            <td className="py-2 px-2.5 border-r border-stone-200">
+                              <input
+                                type="text"
+                                value={row.activeIngredient}
+                                onChange={(e) =>
+                                  updateAppRow(row.rowKey, (r) => ({
+                                    ...r,
+                                    activeIngredient: e.target.value,
+                                  }))
+                                }
+                                placeholder={
+                                  row.supplyItemId
+                                    ? 'Ej. Metalaxil + Clorotalonil'
+                                    : 'Se llena automático'
+                                }
+                                disabled={!row.supplyItemId}
+                                className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg text-xs text-stone-800 disabled:bg-stone-50"
+                              />
                             </td>
 
                             <td className="py-2 px-2.5 border-r border-stone-200">
@@ -1712,7 +1745,7 @@ export const SuppliesAndAppsView: React.FC = () => {
                     </tbody>
                     <tfoot>
                       <tr className="bg-[#FAF8F5] border-t-2 border-stone-300">
-                        <td colSpan={3} className="py-2.5 px-3">
+                        <td colSpan={4} className="py-2.5 px-3">
                           <button
                             type="button"
                             onClick={() =>
@@ -1914,6 +1947,7 @@ export const SuppliesAndAppsView: React.FC = () => {
                           {
                             lineNo: 1,
                             productName: app.supplyName,
+                            activeIngredient: '',
                             dose: app.doseUsed || `${app.quantityUsed} ${app.unit}`,
                             objective: app.supplyPurpose,
                             cost: app.totalCost,
@@ -2021,12 +2055,13 @@ export const SuppliesAndAppsView: React.FC = () => {
 
                       {/* Tabla de productos de la hoja registrada */}
                       <div className="overflow-x-auto border border-stone-200 rounded-xl">
-                        <table className="w-full text-xs border-collapse min-w-[580px]">
+                        <table className="w-full text-xs border-collapse min-w-[680px]">
                           <thead>
                             <tr className="bg-[#FAF8F5] text-stone-600 text-[10px] font-extrabold uppercase border-b border-stone-200">
                               <th className="py-2 px-2.5 text-center w-10">No.</th>
                               <th className="py-2 px-3 text-left">Producto</th>
-                              <th className="py-2 px-3 text-left w-32">Dosis</th>
+                              <th className="py-2 px-3 text-left">Ingrediente activo</th>
+                              <th className="py-2 px-3 text-left w-28">Dosis</th>
                               <th className="py-2 px-3 text-left">Objetivo</th>
                               <th className="py-2 px-3 text-right w-28">Costo</th>
                             </tr>
@@ -2040,10 +2075,15 @@ export const SuppliesAndAppsView: React.FC = () => {
                                 <td className="py-2 px-3 font-extrabold text-[#000000]">
                                   {it.productName}
                                 </td>
+                                <td className="py-2 px-3 text-stone-600">
+                                  {it.activeIngredient || '—'}
+                                </td>
                                 <td className="py-2 px-3 font-semibold text-stone-700 tabular-nums">
                                   {it.dose}
                                 </td>
-                                <td className="py-2 px-3 text-stone-600">{it.objective}</td>
+                                <td className="py-2 px-3 font-semibold text-[#5C1125]">
+                                  {it.objective || '—'}
+                                </td>
                                 <td className="py-2 px-3 text-right font-bold text-stone-900 tabular-nums">
                                   {fmtMoney(it.cost)}
                                 </td>
@@ -2053,7 +2093,7 @@ export const SuppliesAndAppsView: React.FC = () => {
                           <tfoot>
                             <tr className="bg-[#FAF8F5] border-t border-stone-200">
                               <td
-                                colSpan={4}
+                                colSpan={5}
                                 className="py-2 px-3 text-right text-[11px] font-extrabold uppercase text-stone-600"
                               >
                                 Costo total:

@@ -428,11 +428,17 @@ export function buildUnifiedBitacoraProducts(
         priceMatch.best.presentation,
         priceMatch.best.priceMxn
       );
+      const priceObjClean = (priceMatch.best.objective || '').trim();
+      const priceObsClean = (priceMatch.best.observations || '').trim();
+      const fallbackPricePurpose =
+        priceObjClean ||
+        (priceObsClean && priceObsClean.toLowerCase() !== 'por confirmar' ? priceObsClean : '');
+
       unified.push({
         ...item,
         unitCost: Number(item.unitCost || 0) > 0 ? item.unitCost : parsed.unitCost,
-        activeIngredient: item.activeIngredient || priceMatch.best.activeIngredient || '',
-        purpose: item.purpose || priceMatch.best.observations || priceMatch.best.activeIngredient || '',
+        activeIngredient: (item.activeIngredient || '').trim() || (priceMatch.best.activeIngredient || '').trim(),
+        purpose: (item.purpose || '').trim() || fallbackPricePurpose,
         supplier: item.supplier || priceMatch.best.supplierName || '',
       });
     } else {
@@ -445,12 +451,13 @@ export function buildUnifiedBitacoraProducts(
     const { best, suppliers } = entry;
     const parsed = parsePriceListPresentation(best.presentation, best.priceMxn);
     const supplierSummary = Array.from(suppliers).join(', ');
+    const objClean = (best.objective || '').trim();
     const obsClean = (best.observations || '').trim();
     const ingClean = (best.activeIngredient || '').trim();
+    // Objetivo is kept strictly separate from Ingrediente activo
     const purposeText =
-      obsClean && obsClean.toLowerCase() !== 'por confirmar'
-        ? obsClean
-        : ingClean;
+      objClean ||
+      (obsClean && obsClean.toLowerCase() !== 'por confirmar' ? obsClean : '');
 
     unified.push({
       id: `pricelist:${best.id}`,

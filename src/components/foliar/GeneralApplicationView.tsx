@@ -40,6 +40,7 @@ const createEmptyRow = (): FoliarGeneralProductRow => ({
   id: `fgr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
   productId: '',
   productName: '',
+  activeIngredient: '',
   objective: '',
   dose: 0,
   unit: 'ml',
@@ -214,7 +215,13 @@ export const GeneralApplicationView: React.FC = () => {
   const handleSelectProduct = (unitId: string, rowId: string, productId: string) => {
     const prod = productById.get(productId);
     if (!prod) {
-      handleUpdateRow(unitId, rowId, { productId: '', productName: '' });
+      handleUpdateRow(unitId, rowId, {
+        productId: '',
+        productName: '',
+        activeIngredient: '',
+        objective: '',
+        calculatedCost: 0,
+      });
       return;
     }
     const pres = inferPresentation(prod);
@@ -233,12 +240,13 @@ export const GeneralApplicationView: React.FC = () => {
               ...r,
               productId: prod.id,
               productName: prod.name,
+              activeIngredient: (prod.activeIngredient || '').trim(),
+              objective: (prod.purpose || '').trim(),
               unit: nextUnit,
               recommendedDoseUnit: nextUnit,
               recommendedDose: parsedRec ? parsedRec.amount : r.recommendedDose || 0,
               recommendedWaterLiters: parsedRec ? parsedRec.waterLiters : r.recommendedWaterLiters || 200,
               autoCalc: r.autoCalc !== false,
-              objective: r.objective.trim() ? r.objective : prod.purpose || '',
             };
           }),
         };
@@ -264,8 +272,19 @@ export const GeneralApplicationView: React.FC = () => {
       unitName: normalizeTlapizacoName(u.unitName),
       waterLiters: Math.max(0, Number(u.waterLiters || 0)),
       rows: u.rows
-        .filter((r) => r.productId || r.productName || r.dose > 0 || r.objective.trim())
-        .map(({ conversionNote: _ignore, autoEquivalent: _eq, ...cleanRow }) => cleanRow),
+        .filter(
+          (r) =>
+            r.productId ||
+            r.productName ||
+            r.dose > 0 ||
+            r.objective.trim() ||
+            (r.activeIngredient || '').trim()
+        )
+        .map(({ conversionNote: _ignore, autoEquivalent: _eq, ...cleanRow }) => ({
+          ...cleanRow,
+          activeIngredient: (cleanRow.activeIngredient || '').trim(),
+          objective: (cleanRow.objective || '').trim(),
+        })),
       unitTotalCost: u.unitTotalCost,
     }));
 
@@ -315,6 +334,7 @@ export const GeneralApplicationView: React.FC = () => {
             savedUnit.rows && savedUnit.rows.length > 0
               ? savedUnit.rows.map((r) => ({
                   ...r,
+                  activeIngredient: r.activeIngredient || '',
                   autoCalc: r.autoCalc === true,
                 }))
               : [createEmptyRow()],
@@ -495,14 +515,15 @@ export const GeneralApplicationView: React.FC = () => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-stone-200 text-xs font-bold text-stone-600 bg-white">
-                    <th className="py-3 pl-6 pr-2 w-[230px]">Producto</th>
-                    <th className="py-3 px-2 min-w-[165px]">Objetivo</th>
-                    <th className="py-3 px-2 w-[275px]">Dosis recomendada (por agua base)</th>
-                    <th className="py-3 px-2 w-[165px] text-right">Cantidad a utilizar</th>
+                    <th className="py-3 pl-6 pr-2 w-[215px]">Producto</th>
+                    <th className="py-3 px-2 min-w-[165px]">Ingrediente activo</th>
+                    <th className="py-3 px-2 min-w-[155px]">Objetivo</th>
+                    <th className="py-3 px-2 w-[265px]">Dosis recomendada (por agua base)</th>
+                    <th className="py-3 px-2 w-[155px] text-right">Cantidad a utilizar</th>
                     {canViewAgroCosts && (
-                      <th className="py-3 px-2 w-[140px] text-right">Costo dosis</th>
+                      <th className="py-3 px-2 w-[130px] text-right">Costo dosis</th>
                     )}
-                    <th className="py-3 pl-2 pr-6 w-[60px] text-right">Acción</th>
+                    <th className="py-3 pl-2 pr-6 w-[56px] text-right">Acción</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
@@ -545,13 +566,29 @@ export const GeneralApplicationView: React.FC = () => {
                           </select>
                         </td>
 
-                        {/* 2. Objetivo */}
+                        {/* 2. Ingrediente activo */}
+                        <td className="py-2.5 px-2">
+                          <input
+                            type="text"
+                            aria-label="Ingrediente activo"
+                            placeholder="Ej. Metalaxil + Clorotalonil"
+                            value={row.activeIngredient || ''}
+                            onChange={(e) =>
+                              handleUpdateRow(unit.unitId, row.id, {
+                                activeIngredient: e.target.value,
+                              })
+                            }
+                            className="w-full h-10 px-2.5 rounded-lg border border-stone-200 bg-white text-sm text-[#000000] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                          />
+                        </td>
+
+                        {/* 3. Objetivo */}
                         <td className="py-2.5 px-2">
                           <input
                             type="text"
                             list="foliar-objective-suggestions"
                             aria-label="Objetivo o plaga a tratar"
-                            placeholder="Ej. Cenicilla, Peronospora..."
+                            placeholder="Ej. Peronospora, Cenicilla..."
                             value={row.objective}
                             onChange={(e) =>
                               handleUpdateRow(unit.unitId, row.id, {
@@ -793,7 +830,7 @@ export const GeneralApplicationView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                           Producto
@@ -816,12 +853,29 @@ export const GeneralApplicationView: React.FC = () => {
 
                       <div>
                         <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                          Ingrediente activo
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Metalaxil + Clorotalonil"
+                          value={row.activeIngredient || ''}
+                          onChange={(e) =>
+                            handleUpdateRow(unit.unitId, row.id, {
+                              activeIngredient: e.target.value,
+                            })
+                          }
+                          className="w-full h-11 px-3 rounded-xl border border-stone-200 bg-white text-sm text-[#000000]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                           Objetivo
                         </label>
                         <input
                           type="text"
                           list="foliar-objective-suggestions"
-                          placeholder="Ej. Cenicilla, Peronospora..."
+                          placeholder="Ej. Peronospora, Cenicilla..."
                           value={row.objective}
                           onChange={(e) =>
                             handleUpdateRow(unit.unitId, row.id, { objective: e.target.value })
@@ -1125,14 +1179,25 @@ export const GeneralApplicationView: React.FC = () => {
                                     key={r.id}
                                     className="flex flex-wrap items-baseline justify-between gap-x-2 text-[11px] text-stone-600"
                                   >
-                                    <span>
+                                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                       <span className="font-semibold text-stone-800">{r.productName || 'Producto'}</span>
-                                      {' '}({r.dose} {r.unit}
-                                      {r.autoCalc && r.recommendedDose && r.recommendedWaterLiters
-                                        ? ` · rec. ${r.recommendedDose} ${r.recommendedDoseUnit || r.unit}/${r.recommendedWaterLiters} L`
-                                        : ''}
-                                      )
-                                      {r.objective ? ` · Obj: ${r.objective}` : ''}
+                                      <span>
+                                        ({r.dose} {r.unit}
+                                        {r.autoCalc && r.recommendedDose && r.recommendedWaterLiters
+                                          ? ` · rec. ${r.recommendedDose} ${r.recommendedDoseUnit || r.unit}/${r.recommendedWaterLiters} L`
+                                          : ''}
+                                        )
+                                      </span>
+                                      {r.activeIngredient && (
+                                        <span className="text-stone-500">
+                                          · I.A.: <strong className="font-semibold text-stone-700">{r.activeIngredient}</strong>
+                                        </span>
+                                      )}
+                                      {r.objective && (
+                                        <span className="text-[#5C1125] font-semibold">
+                                          · Objetivo: {r.objective}
+                                        </span>
+                                      )}
                                     </span>
                                     {canViewAgroCosts && (
                                       <span className="font-bold text-[#535B28] tabular-nums">
