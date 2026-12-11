@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import {
   UserRole,
   GreenhouseModule,
@@ -96,6 +96,11 @@ import {
   DEFAULT_MONTHLY_BUDGET_CONFIG,
   normalizeMonthlyBudgetConfig,
 } from '../data/pantryDefaultMenus';
+import {
+  isPosPortalPath,
+  normalizePosUrlIfNeeded,
+  navigateToPortal,
+} from '../utils/posPortal';
 import {
   computeBitacoraCutTotals,
   getIsoWeekKey,
@@ -232,7 +237,11 @@ interface GreenhouseContextType {
   // Authentication & Users
   currentUser: AppUser | null;
   appUsers: AppUser[];
-  login: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (
+    username: string,
+    password: string,
+    options?: { posOnly?: boolean }
+  ) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
   canAccessRole: (role: UserRole) => boolean;
   hasFullAccess: (user?: AppUser | null) => boolean;
@@ -259,6 +268,8 @@ interface GreenhouseContextType {
   setActiveRole: (role: UserRole | null) => void;
   activeView: string;
   setActiveView: (view: string) => void;
+  isPosPortal: boolean;
+  switchPortal: (mode: 'pos' | 'main') => void;
 
   // Data Collections
   modules: GreenhouseModule[];
@@ -632,9 +643,64 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const currentUser = appUsers.find((u) => u.id === currentUserId && u.active !== false) || null;
 
+  // Dedicated POS Portal (/pos) mode detection & URL sync
+  const [isPosPortal, setIsPosPortal] = useState<boolean>(() => isPosPortalPath());
+  const posPortalSyncedUserRef = useRef<string | null>(null);
+
   // Active Role and View
-  const [activeRole, setActiveRoleState] = useState<UserRole | null>(null);
-  const [activeView, setActiveView] = useState<string>('produccion_dia');
+  const [activeRole, setActiveRoleState] = useState<UserRole | null>(() =>
+    isPosPortalPath() ? 'pos' : null
+  );
+  const [activeView, setActiveView] = useState<string>(() =>
+    isPosPortalPath() ? 'pos_caja' : 'produccion_dia'
+  );
+
+  useEffect(() => {
+    normalizePosUrlIfNeeded();
+    const handlePopState = () => {
+      normalizePosUrlIfNeeded();
+      const nextIsPos = isPosPortalPath();
+      setIsPosPortal(nextIsPos);
+      if (!nextIsPos) {
+        posPortalSyncedUserRef.current = null;
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = isPosPortal
+      ? 'Aroma Flower POS - Punto de Venta'
+      : 'Aroma Flower - Sistema de Gestión de Invernadero';
+  }, [isPosPortal]);
+
+  const switchPortal = (mode: 'pos' | 'main') => {
+    if (mode === 'pos') {
+      posPortalSyncedUserRef.current = null;
+    }
+    navigateToPortal(mode);
+    setIsPosPortal(mode === 'pos');
+    if (mode === 'pos' && currentUser) {
+      const canUsePos =
+        hasFullAccess(currentUser) ||
+        getAllowedModulesForUser(currentUser).includes('pos_caja');
+      if (canUsePos) {
+        setActiveRoleState('pos');
+        setActiveView('pos_caja');
+        posPortalSyncedUserRef.current = currentUser.id;
+      }
+    } else if (mode === 'main' && currentUser) {
+      if (hasFullAccess(currentUser)) {
+        setActiveRoleState('admin');
+        setActiveView('admin_panel');
+      } else {
+        setActiveRoleState(resolveUserWorkspaceRole(currentUser));
+        setActiveView(getDefaultAllowedView(currentUser));
+      }
+    }
+  };
 
   // Network status
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -2854,6 +2920,20 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return role === resolveUserWorkspaceRole(currentUser);
   };
 
+  // When landing directly on /pos with an already-authenticated POS/Admin session, jump directly into pos_caja once
+  useEffect(() => {
+    if (!isPosPortal || !currentUser) return;
+    if (posPortalSyncedUserRef.current === currentUser.id) return;
+    const canUsePos =
+      hasFullAccess(currentUser) ||
+      getAllowedModulesForUser(currentUser).includes('pos_caja');
+    if (canUsePos) {
+      setActiveRoleState('pos');
+      setActiveView('pos_caja');
+      posPortalSyncedUserRef.current = currentUser.id;
+    }
+  }, [isPosPortal, currentUser]);
+
   // Auto-enter permitted module for restricted users (so Rol Bitácora / Rol Ventas never get stuck in RoleSelector)
   useEffect(() => {
     if (!currentUser) return;
@@ -2888,7 +2968,8 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const login = async (
     rawUsername: string,
-    rawPassword: string
+    rawPassword: string,
+    options?: { posOnly?: boolean }
   ): Promise<{ ok: boolean; error?: string }> => {
     const cleanUser = rawUsername.trim();
     const cleanPass = rawPassword;
@@ -2942,17 +3023,36 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return { ok: false, error: 'Esta cuenta se encuentra desactivada. Contacta al Administrador.' };
     }
 
+    const full = hasFullAccess(matchedUser);
+    const enforcePos = Boolean(options?.posOnly || isPosPortal);
+    if (enforcePos) {
+      const allowedMods = getAllowedModulesForUser(matchedUser);
+      if (!full && !allowedMods.includes('pos_caja')) {
+        return {
+          ok: false,
+          error:
+            'Tu cuenta no tiene permiso de acceso al Punto de Venta (POS). Ingresa desde el acceso general del sistema o solicita el Rol POS al Administrador.',
+        };
+      }
+    }
+
     setCurrentUserId(matchedUser.id);
     localStorage.setItem(`${STORAGE_KEY_PREFIX}session_user_id`, matchedUser.id);
-    const full = hasFullAccess(matchedUser);
-    if (full) {
+    if (enforcePos) {
+      setActiveRoleState('pos');
+      setActiveView('pos_caja');
+      posPortalSyncedUserRef.current = matchedUser.id;
+    } else if (full) {
       setActiveRoleState(null);
       setActiveView('admin_panel');
     } else {
       setActiveRoleState(resolveUserWorkspaceRole(matchedUser));
       setActiveView(getDefaultAllowedView(matchedUser));
     }
-    addAuditLog('Inicio de Sesión', `Usuario ${matchedUser.username} (${matchedUser.role}) ingresó al sistema`);
+    addAuditLog(
+      'Inicio de Sesión',
+      `Usuario ${matchedUser.username} (${matchedUser.role}) ingresó ${enforcePos ? 'al Portal POS (/pos)' : 'al sistema'}`
+    );
     return { ok: true };
   };
 
@@ -2962,6 +3062,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     setCurrentUserId(null);
     setActiveRoleState(null);
+    posPortalSyncedUserRef.current = null;
     localStorage.removeItem(`${STORAGE_KEY_PREFIX}session_user_id`);
   };
 
@@ -6933,6 +7034,8 @@ COMMIT;
         setActiveRole,
         activeView,
         setActiveView,
+        isPosPortal,
+        switchPortal,
         modules,
         tasks,
         irrigation,

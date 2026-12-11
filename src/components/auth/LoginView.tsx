@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Lock, User, Eye, EyeOff, LogIn, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Lock, User, Eye, EyeOff, LogIn, ShieldCheck, AlertCircle, Store, ArrowLeft } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { PWAHomeInstallBanner } from '../common/PWAInstallButton';
 
 export const LoginView: React.FC = () => {
-  const { login } = useGreenhouse();
+  const { login, isPosPortal, switchPortal } = useGreenhouse();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -16,7 +16,7 @@ export const LoginView: React.FC = () => {
     setErrorMsg(null);
     setIsSubmitting(true);
     try {
-      const res = await login(username, password);
+      const res = await login(username, password, { posOnly: isPosPortal });
       if (!res.ok) {
         setErrorMsg(res.error || 'No se pudo iniciar sesión.');
       }
@@ -40,11 +40,16 @@ export const LoginView: React.FC = () => {
           />
           <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight text-[#000000]">
             Aroma <span className="text-[#5C1125]">Flower</span>
+            {isPosPortal && (
+              <span className="ml-2 inline-block align-middle px-2.5 py-0.5 rounded-lg bg-[#5C1125] text-[#C3A25D] text-xs font-black tracking-widest uppercase">
+                POS
+              </span>
+            )}
           </h1>
           <div className="mt-1 flex items-center gap-2">
             <span className="h-px w-6 bg-[#C3A25D]/70" />
             <span className="text-[11px] font-bold tracking-widest text-[#535B28] uppercase">
-              Acceso al Sistema
+              {isPosPortal ? 'Punto de Venta · Caja Directa' : 'Acceso al Sistema'}
             </span>
             <span className="h-px w-6 bg-[#C3A25D]/70" />
           </div>
@@ -59,9 +64,19 @@ export const LoginView: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
             <div className="text-center">
-              <h2 className="text-lg font-extrabold text-[#000000]">Iniciar Sesión</h2>
+              {isPosPortal && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-2 rounded-lg bg-[#FAF8F5] border border-[#C3A25D]/50 text-[#5C1125] text-[11px] font-extrabold uppercase tracking-wider">
+                  <Store className="w-3.5 h-3.5 text-[#C3A25D]" />
+                  <span>Acceso Independiente POS</span>
+                </div>
+              )}
+              <h2 className="text-lg font-extrabold text-[#000000]">
+                {isPosPortal ? 'Iniciar Sesión en Caja' : 'Iniciar Sesión'}
+              </h2>
               <p className="text-xs text-stone-500 mt-1">
-                Ingresa tus credenciales para acceder a Admin, Producción o tu Perfil.
+                {isPosPortal
+                  ? 'Ingresa con tu cuenta de Rol POS o Administrador para abrir directamente productos y calculadora.'
+                  : 'Ingresa tus credenciales para acceder a Admin, Producción o tu Perfil.'}
               </p>
             </div>
 
@@ -83,7 +98,7 @@ export const LoginView: React.FC = () => {
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Ingresa tu usuario"
+                  placeholder={isPosPortal ? 'Usuario de caja / POS' : 'Ingresa tu usuario'}
                   required
                   className="w-full pl-10 pr-4 py-2.5 bg-[#FAF8F5] border border-stone-300 rounded-xl text-sm font-semibold text-[#000000] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#5C1125]"
                 />
@@ -121,15 +136,42 @@ export const LoginView: React.FC = () => {
               disabled={isSubmitting}
               className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#5C1125] hover:bg-[#430c1b] text-white text-sm font-bold shadow-md transition active:scale-99 disabled:opacity-60 cursor-pointer border border-[#C3A25D]/40"
             >
-              <LogIn className="w-4 h-4 text-[#C3A25D]" />
-              <span>{isSubmitting ? 'Validando acceso...' : 'Ingresar al Sistema'}</span>
+              {isPosPortal ? (
+                <Store className="w-4 h-4 text-[#C3A25D]" />
+              ) : (
+                <LogIn className="w-4 h-4 text-[#C3A25D]" />
+              )}
+              <span>
+                {isSubmitting
+                  ? 'Validando acceso...'
+                  : isPosPortal
+                  ? 'Ingresar al Punto de Venta'
+                  : 'Ingresar al Sistema'}
+              </span>
             </button>
+
+            {isPosPortal && (
+              <div className="pt-1 text-center">
+                <button
+                  type="button"
+                  onClick={() => switchPortal('main')}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-[#5C1125] transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Ir al acceso general del sistema</span>
+                </button>
+              </div>
+            )}
           </form>
         </div>
 
         <div className="mt-6 flex items-center gap-2 text-[11px] text-stone-500">
           <ShieldCheck className="w-4 h-4 text-[#535B28]" />
-          <span>Aroma Flower &bull; Control de Acceso por Roles</span>
+          <span>
+            {isPosPortal
+              ? 'Aroma Flower POS • Terminal de Venta Directa'
+              : 'Aroma Flower • Control de Acceso por Roles'}
+          </span>
         </div>
       </div>
     </div>
