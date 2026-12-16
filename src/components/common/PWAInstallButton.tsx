@@ -62,12 +62,16 @@ export function usePWAInstall() {
   };
 }
 
-export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+export const PWAInstallButton: React.FC<{ compact?: boolean; posMode?: boolean }> = ({
+  compact = false,
+  posMode = false,
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSModal, setShowIOSModal] = useState(false);
   const [showFallbackModal, setShowFallbackModal] = useState(false);
 
   if (isInstalled) {
+    if (posMode) return null;
     return (
       <div className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[#535B28] bg-[#f7f8f2] rounded-lg border border-[#dce4bf]">
         <CheckCircle2 className="w-3.5 h-3.5 text-[#535B28]" />
@@ -89,60 +93,83 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
   return (
     <>
       <button
+        type="button"
         onClick={handleInstallClick}
-        title="Instalar Aroma Flower en tu dispositivo"
-        className={`flex items-center gap-1.5 rounded-lg bg-[#5C1125] text-white font-medium shadow-sm hover:bg-[#430c1b] active:scale-95 transition-all border border-[#C3A25D]/40 ${
-          compact ? 'px-2 py-1.5 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
-        }`}
+        title={
+          posMode
+            ? 'Instalar Aroma Flower POS en esta tablet para entrar con 1 toque'
+            : 'Instalar Aroma Flower en tu dispositivo'
+        }
+        className={
+          posMode
+            ? 'min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#f8f2e2] text-[#5C1125] font-extrabold text-sm border-2 border-[#C3A25D] shadow-2xs active:scale-95 transition-all cursor-pointer whitespace-nowrap shrink-0 touch-manipulation'
+            : `flex items-center gap-1.5 rounded-lg bg-[#5C1125] text-white font-medium shadow-sm hover:bg-[#430c1b] active:scale-95 transition-all border border-[#C3A25D]/40 cursor-pointer ${
+                compact ? 'px-2 py-1.5 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
+              }`
+        }
       >
-        <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C3A25D] shrink-0" />
-        <span>Instalar App</span>
+        <Download
+          className={
+            posMode
+              ? 'w-5 h-5 text-[#5C1125] shrink-0'
+              : 'w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C3A25D] shrink-0'
+          }
+        />
+        <span>{posMode ? 'Instalar en Tablet' : 'Instalar App'}</span>
       </button>
 
       {/* iOS Instructions Modal */}
       {showIOSModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-stone-200">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-stone-200">
             <div className="flex items-center justify-between pb-3 border-b border-stone-100">
               <div className="flex items-center gap-2.5 text-[#5C1125] font-bold">
                 <img
                   src="https://daloocomercializadora.com.mx/aromaflowericono.png"
                   alt="Aroma Flower"
-                  className="w-7 h-7 object-contain"
+                  className="w-8 h-8 object-contain"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/aromaflowericono.png'; }}
                 />
-                <h3 className="text-base text-[#000000]">Instalar en iPhone / iPad</h3>
+                <h3 className="text-lg font-black text-[#000000]">
+                  {posMode ? 'Instalar Caja POS en iPad' : 'Instalar en iPhone / iPad'}
+                </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setShowIOSModal(false)}
-                className="rounded-full p-1 text-stone-400 hover:bg-stone-100"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="mt-4 space-y-3 text-xs sm:text-sm text-stone-700">
-              <p className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#5C1125] text-white text-[11px] font-bold">
+            <div className="mt-4 space-y-3.5 text-sm sm:text-base text-stone-800 leading-relaxed">
+              <p className="flex items-start gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#5C1125] text-white text-sm font-black">
                   1
                 </span>
-                <span>Toca el botón <strong>Compartir</strong> (icono de cuadrado con flecha hacia arriba) en la barra inferior de Safari.</span>
+                <span>Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba) en Safari.</span>
               </p>
-              <p className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#5C1125] text-white text-[11px] font-bold">
+              <p className="flex items-start gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#5C1125] text-white text-sm font-black">
                   2
                 </span>
-                <span>Desplázate hacia abajo y pulsa <strong>&quot;Agregar al inicio&quot;</strong>.</span>
+                <span>Busca y toca <strong>&quot;Agregar a inicio&quot;</strong> y luego pulsa <strong>Agregar</strong>.</span>
               </p>
-              <p className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#535B28] text-white text-[11px] font-bold">
+              <p className="flex items-start gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#535B28] text-white text-sm font-black">
                   3
                 </span>
-                <span>Listo. Accede a <strong>Aroma Flower</strong> como aplicación a pantalla completa incluso sin cobertura en invernadero.</span>
+                <span>
+                  {posMode
+                    ? 'Listo. Quedará un icono de Aroma POS en la tablet que entra directo a cobrar, sin pedir usuario ni contraseña.'
+                    : 'Listo. Accede a Aroma Flower como aplicación a pantalla completa incluso sin cobertura en invernadero.'}
+                </span>
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setShowIOSModal(false)}
-              className="mt-6 w-full rounded-xl bg-[#5C1125] py-2.5 text-sm font-semibold text-white hover:bg-[#430c1b] transition shadow-md"
+              className="mt-6 w-full min-h-[50px] rounded-xl bg-[#5C1125] py-3 text-base font-black text-white hover:bg-[#430c1b] transition shadow-md cursor-pointer"
             >
               Entendido
             </button>
@@ -153,35 +180,43 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
       {/* Desktop / Android Chrome fallback when prompt not yet fired */}
       {showFallbackModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-stone-200">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-stone-200">
             <div className="flex items-center justify-between pb-3 border-b border-stone-100">
               <div className="flex items-center gap-2.5 text-[#5C1125] font-bold">
                 <img
                   src="https://daloocomercializadora.com.mx/aromaflowericono.png"
                   alt="Aroma Flower"
-                  className="w-7 h-7 object-contain"
+                  className="w-8 h-8 object-contain"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/aromaflowericono.png'; }}
                 />
-                <h3 className="text-base text-[#000000]">Instalación de Aroma Flower</h3>
+                <h3 className="text-lg font-black text-[#000000]">
+                  {posMode ? 'Instalar Caja POS en Tablet' : 'Instalación de Aroma Flower'}
+                </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setShowFallbackModal(false)}
-                className="rounded-full p-1 text-stone-400 hover:bg-stone-100"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="mt-4 text-xs sm:text-sm text-stone-600 space-y-2.5">
+            <div className="mt-4 text-sm sm:text-base text-stone-700 space-y-3 leading-relaxed">
               <p>
-                Para instalar <strong>Aroma Flower</strong> en tu teléfono o computadora:
+                {posMode
+                  ? 'Para dejar el Punto de Venta como botón directo en la pantalla principal de la tablet:'
+                  : 'Para instalar Aroma Flower en tu teléfono o computadora:'}
               </p>
-              <div className="bg-[#FAF8F5] p-3.5 rounded-xl border border-[#C3A25D]/30 text-xs text-stone-800 leading-relaxed">
-                En Chrome o Edge, abre el menú de tres puntos (<strong>⋮</strong>) y presiona <strong>&quot;Instalar aplicación&quot;</strong> o <strong>&quot;Agregar a la pantalla principal&quot;</strong>.
+              <div className="bg-[#FAF8F5] p-4 rounded-xl border border-[#C3A25D]/40 text-sm sm:text-base text-stone-900 leading-relaxed">
+                En Chrome, toca los tres puntos (<strong>⋮</strong>) arriba a la derecha y elige{' '}
+                <strong>&quot;Instalar aplicación&quot;</strong> o{' '}
+                <strong>&quot;Agregar a la pantalla principal&quot;</strong>.
               </div>
             </div>
             <button
+              type="button"
               onClick={() => setShowFallbackModal(false)}
-              className="mt-5 w-full rounded-xl bg-[#5C1125] py-2.5 text-sm font-semibold text-white hover:bg-[#430c1b] transition shadow-md"
+              className="mt-5 w-full min-h-[50px] rounded-xl bg-[#5C1125] py-3 text-base font-black text-white hover:bg-[#430c1b] transition shadow-md cursor-pointer"
             >
               Cerrar
             </button>

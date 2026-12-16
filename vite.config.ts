@@ -11,7 +11,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['aromaflowerlogo.png', 'aromaflowericono.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
+        includeAssets: [
+          'aromaflowerlogo.png',
+          'aromaflowericono.png',
+          'icon-192.png',
+          'icon-512.png',
+          'apple-touch-icon.png',
+          'pos-manifest.webmanifest',
+        ],
         devOptions: {
           enabled: true,
           type: 'module',

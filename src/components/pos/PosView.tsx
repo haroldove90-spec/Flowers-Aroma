@@ -31,6 +31,8 @@ import {
   Wallet,
   FileText,
   MessageCircle,
+  Delete,
+  Type,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
@@ -47,6 +49,7 @@ import {
   compressProductImage,
 } from '../../data/posProductImages';
 import { AromaFlowersLogo } from '../common/AromaFlowersLogo';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 import { exportClientPaymentReceiptPdf } from '../../utils/exportReports';
 
 type PosCaliber = 'lar' | 'med' | 'chi' | 'direct';
@@ -90,6 +93,7 @@ const QUICK_BILLS = [50, 100, 200, 500, 1000];
 export const PosView: React.FC = () => {
   const {
     currentUser,
+    isPosPortal,
     aromaProducts,
     saveAromaProduct,
     generalInventory,
@@ -107,16 +111,41 @@ export const PosView: React.FC = () => {
   } = useGreenhouse();
 
   const isFullAdmin = hasFullAccess(currentUser);
+  const isPosKioskMode = isPosPortal && !currentUser;
+  const operatorDisplayName =
+    currentUser?.fullName || (isPosKioskMode ? 'Caja POS (Tablet)' : 'Caja POS');
 
-  // Determine dashboard destination when user clicks "Mi Dashboard" / "Volver al Panel"
+  // Extra-large text preference for older adults (persisted locally on tablet)
+  const [largeText, setLargeText] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aroma_pos_large_text') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleLargeText = () => {
+    setLargeText((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('aroma_pos_large_text', next ? '1' : '0');
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  };
+
+  // Determine dashboard destination ONLY for authenticated users (never in passwordless kiosk mode)
   const returnViewId = useMemo(() => {
+    if (isPosKioskMode || !currentUser) return null;
     if (isFullAdmin) return 'admin_panel';
     if (canAccessModule('ventas_operacion')) return 'ventas_operacion';
     if (canAccessModule('produccion_dia')) return 'produccion_dia';
     if (canAccessModule('resumen_ventas')) return 'resumen_ventas';
     if (canAccessModule('bitacora')) return 'bitacora';
     return 'mi_perfil';
-  }, [isFullAdmin, canAccessModule]);
+  }, [isPosKioskMode, currentUser, isFullAdmin, canAccessModule]);
 
   // Active filters & catalog state
   const [activeCaliber, setActiveCaliber] = useState<'lar' | 'med' | 'chi'>('lar');
@@ -130,11 +159,12 @@ export const PosView: React.FC = () => {
 
   // Ticket / Cart state
   const [cart, setCart] = useState<PosCartItem[]>([]);
+  const [confirmClearCart, setConfirmClearCart] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [customClientName, setCustomClientName] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<RemissionPaymentMethod>('contado');
   const [cashInput, setCashInput] = useState<string>('');
-  const [autoPrint80mm, setAutoPrint80mm] = useState<boolean>(true);
+  const [autoPrint80mm, setAutoPrint80mm] = useState<boolean>(false);
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'error'; msg: string } | null>(null);
   const [mobilePanel, setMobilePanel] = useState<'catalog' | 'ticket'>('catalog');
@@ -245,11 +275,19 @@ export const PosView: React.FC = () => {
     });
   }, [activeProducts, colorFilter, searchQuery]);
 
-  // Cart quantities per product for subtle indicator
+  // Cart quantities per product & per exact product+caliber key for instant +/- buttons on cards
   const cartQtyByProduct = useMemo(() => {
     const map = new Map<string, number>();
     cart.forEach((item) => {
       map.set(item.productId, (map.get(item.productId) || 0) + item.quantity);
+    });
+    return map;
+  }, [cart]);
+
+  const cartQtyByKey = useMemo(() => {
+    const map = new Map<string, number>();
+    cart.forEach((item) => {
+      map.set(item.key, item.quantity);
     });
     return map;
   }, [cart]);
@@ -397,6 +435,7 @@ export const PosView: React.FC = () => {
 
   const clearCart = () => {
     setCart([]);
+    setConfirmClearCart(false);
     setCashInput('');
     setSelectedClientId('');
     setCustomClientName('');
@@ -410,6 +449,10 @@ export const PosView: React.FC = () => {
     }
     if (key === 'C') {
       setCashInput('');
+      return;
+    }
+    if (key === 'BACKSPACE') {
+      setCashInput((prev) => prev.slice(0, -1));
       return;
     }
     if (key === '.') {
@@ -689,7 +732,7 @@ export const PosView: React.FC = () => {
       clientName: resolvedClientName,
       clientPhone: selectedClient?.phone || '',
       sellerUserId: currentUser?.id,
-      sellerName: currentUser?.fullName || 'Caja POS',
+      sellerName: operatorDisplayName,
       ownerName: 'Aroma Flower',
       rows,
       totalPackages: ticketTotalPackages,
@@ -788,30 +831,32 @@ export const PosView: React.FC = () => {
 
   return (
     <>
-      {/* MAIN INTERACTIVE FULL-SCREEN POS WORKSPACE */}
+      {/* MAIN INTERACTIVE FULL-SCREEN POS WORKSPACE (SENIOR-FRIENDLY TABLET ACCESSIBLE) */}
       <div className="pos-hide-on-print h-dvh w-full max-w-full overflow-hidden flex flex-col bg-[#FAF8F5] text-[#000000] select-none">
-        {/* Toast feedback */}
+        {/* High-visibility Toast feedback */}
         {toast && (
           <div
-            className={`fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-1.5rem)] px-3.5 sm:px-4 py-2.5 rounded-xl shadow-xl border text-xs sm:text-sm font-bold flex items-center gap-2 ${
+            role="status"
+            aria-live="polite"
+            className={`fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-1.5rem)] px-5 py-3.5 rounded-2xl shadow-2xl border-2 text-sm sm:text-base font-extrabold flex items-center gap-3 ${
               toast.type === 'error'
-                ? 'bg-[#5C1125] text-white border-[#C3A25D]/60'
-                : 'bg-[#535B28] text-white border-[#C3A25D]/60'
+                ? 'bg-[#5C1125] text-white border-[#C3A25D]'
+                : 'bg-[#535B28] text-white border-[#C3A25D]'
             }`}
           >
             {toast.type === 'error' ? (
-              <AlertCircle className="w-4 h-4 text-[#C3A25D] shrink-0" />
+              <AlertCircle className="w-6 h-6 text-[#C3A25D] shrink-0" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 text-[#C3A25D] shrink-0" />
+              <CheckCircle2 className="w-6 h-6 text-[#C3A25D] shrink-0" />
             )}
-            <span className="truncate sm:whitespace-normal">{toast.msg}</span>
+            <span>{toast.msg}</span>
           </div>
         )}
 
-        {/* TOP BAR */}
-        <header className="shrink-0 bg-white border-b border-[#C3A25D]/40 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 shadow-2xs">
-          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-            {returnViewId && (
+        {/* TOP BAR — CLEAN, LARGE TOUCH TARGETS, CLEAR LABELS */}
+        <header className="shrink-0 bg-white border-b-2 border-[#C3A25D]/50 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {!isPosKioskMode && returnViewId && (
               <button
                 type="button"
                 onClick={() => {
@@ -823,40 +868,37 @@ export const PosView: React.FC = () => {
                     ? 'Volver al Panel de Administración'
                     : 'Ir a mi Dashboard y navegar por mis demás módulos'
                 }
-                className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-sm font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
               >
                 {isFullAdmin ? (
-                  <ArrowLeft className="w-4 h-4 text-[#C3A25D]" />
+                  <ArrowLeft className="w-5 h-5 text-[#C3A25D]" />
                 ) : (
-                  <LayoutDashboard className="w-4 h-4 text-[#C3A25D]" />
+                  <LayoutDashboard className="w-5 h-5 text-[#C3A25D]" />
                 )}
-                <span className="hidden sm:inline">
-                  {isFullAdmin ? 'Volver al Panel' : 'Mi Dashboard'}
-                </span>
-                <span className="sm:hidden">{isFullAdmin ? 'Panel' : 'Dashboard'}</span>
+                <span>{isFullAdmin ? 'Volver al Panel' : 'Mi Dashboard'}</span>
               </button>
             )}
 
-            <div className="hidden md:flex items-center gap-2 pr-2 border-r border-stone-200 shrink-0">
+            <div className="flex items-center gap-2.5 pr-2 sm:border-r border-stone-200 shrink-0">
               <AromaFlowersLogo size="sm" />
               <div className="leading-tight">
-                <span className="block text-xs font-black tracking-tight text-[#5C1125]">
-                  AROMA FLOWER POS
+                <span className="block text-sm sm:text-base font-black tracking-tight text-[#5C1125]">
+                  AROMA FLOWER · CAJA
                 </span>
-                <span className="block text-[10px] font-semibold text-stone-500">
-                  {currentUser?.fullName || 'Caja'}
+                <span className="hidden sm:block text-xs font-bold text-stone-600">
+                  {operatorDisplayName}
                 </span>
               </div>
             </div>
 
             {/* Punto de Venta Selector */}
-            <div className="flex items-center gap-1 sm:gap-1.5 bg-[#FAF8F5] border border-[#C3A25D]/50 rounded-xl px-2 sm:px-2.5 py-1.5 min-w-0">
-              <MapPin className="w-3.5 h-3.5 text-[#5C1125] shrink-0" />
+            <div className="min-h-[44px] flex items-center gap-2 bg-[#FAF8F5] border-2 border-[#C3A25D]/60 rounded-xl px-3 py-1.5 min-w-0">
+              <MapPin className="w-5 h-5 text-[#5C1125] shrink-0" />
               <select
                 value={selectedSalesPointId}
                 onChange={(e) => setSelectedSalesPointId(e.target.value)}
                 aria-label="Punto de Venta"
-                className="bg-transparent text-xs font-bold text-[#000000] focus:outline-none truncate max-w-[125px] sm:max-w-[210px] cursor-pointer"
+                className="bg-transparent text-sm sm:text-base font-extrabold text-[#000000] focus:outline-none truncate max-w-[140px] sm:max-w-[230px] cursor-pointer"
               >
                 {salesPoints.length === 0 ? (
                   <option value="">Punto de Venta General</option>
@@ -871,21 +913,40 @@ export const PosView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {/* Extra-large text toggle for seniors */}
+            <button
+              type="button"
+              onClick={toggleLargeText}
+              aria-pressed={largeText}
+              title="Hacer la letra y botones más grandes"
+              className={`min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-extrabold border-2 transition cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                largeText
+                  ? 'bg-[#C3A25D] text-[#000000] border-[#8a6d2b] shadow-xs'
+                  : 'bg-[#FAF8F5] hover:bg-[#f8f2e2] text-[#000000] border-stone-300'
+              }`}
+            >
+              <Type className="w-4 h-4 shrink-0" />
+              <span>{largeText ? 'Letra Grande: SÍ' : 'A+ Letra'}</span>
+            </button>
+
+            {/* Install POS on Tablet button (auto-hides once installed in standalone mode) */}
+            <PWAInstallButton posMode />
+
             {isFullAdmin && (
               <button
                 type="button"
                 onClick={() => setAdminEditMode((v) => !v)}
                 title={adminEditMode ? 'Editando Fotos/Precios' : 'Editar Fotos / Precios'}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-extrabold border-2 transition cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
                   adminEditMode
                     ? 'bg-[#C3A25D] text-[#000000] border-[#9f8241]'
                     : 'bg-[#FAF8F5] hover:bg-[#f8f2e2] text-[#000000] border-[#C3A25D]/60'
                 }`}
               >
-                <Camera className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">
-                  {adminEditMode ? 'Editando Fotos/Precios' : 'Editar Fotos / Precios'}
+                <Camera className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline">
+                  {adminEditMode ? 'Editando Fotos' : 'Editar Fotos'}
                 </span>
               </button>
             )}
@@ -903,13 +964,13 @@ export const PosView: React.FC = () => {
                 setLastAbonoReceipt(null);
                 setShowAbonoModal(true);
               }}
-              title="Registrar abono parcial o pago de clientes con saldo"
-              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#535B28] hover:bg-[#3f461d] text-white text-xs sm:text-sm font-bold border border-[#C3A25D]/40 transition cursor-pointer whitespace-nowrap shrink-0"
+              title="Cobrar abono o pago de un cliente"
+              className="min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#535B28] hover:bg-[#3f461d] text-white text-sm font-extrabold border border-[#C3A25D]/50 transition cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
             >
-              <Wallet className="w-4 h-4 text-[#C3A25D]" />
-              <span className="hidden sm:inline">Abonos</span>
+              <Wallet className="w-5 h-5 text-[#C3A25D] shrink-0" />
+              <span>Abonos</span>
               {clientsWithBalanceCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-[#C3A25D] text-[#000000] text-[10px] font-black tabular-nums">
+                <span className="px-2 py-0.5 rounded-lg bg-[#C3A25D] text-[#000000] text-xs font-black tabular-nums">
                   {clientsWithBalanceCount}
                 </span>
               )}
@@ -921,123 +982,150 @@ export const PosView: React.FC = () => {
                 setCorteDate(todayIso());
                 setShowCorteModal(true);
               }}
-              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs sm:text-sm font-bold border border-[#C3A25D]/40 transition cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-sm font-extrabold border border-[#C3A25D]/50 transition cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
             >
-              <BarChart3 className="w-4 h-4 text-[#C3A25D]" />
-              <span className="hidden sm:inline">Corte de Caja</span>
-              <span className="px-1.5 py-0.5 rounded-md bg-[#C3A25D] text-[#000000] text-[10px] font-black tabular-nums">
+              <BarChart3 className="w-5 h-5 text-[#C3A25D] shrink-0" />
+              <span>Corte del Día</span>
+              <span className="px-2 py-0.5 rounded-lg bg-[#C3A25D] text-[#000000] text-xs font-black tabular-nums">
                 {todayNotesCount}
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={logout}
-              title="Cerrar sesión"
-              className="p-1.5 sm:p-2 rounded-xl bg-white hover:bg-[#fbf2f4] text-stone-600 hover:text-[#5C1125] border border-stone-200 transition cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            {/* Hide Logout in passwordless tablet kiosk mode so older adults never get locked out */}
+            {!isPosKioskMode && (
+              <button
+                type="button"
+                onClick={logout}
+                title="Cerrar sesión"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center px-3 rounded-xl bg-white hover:bg-[#fbf2f4] text-stone-700 hover:text-[#5C1125] border-2 border-stone-200 transition cursor-pointer shrink-0 touch-manipulation"
+              >
+                <LogOut className="w-5 h-5" />
+              </button>
+            )}
           </div>
         </header>
 
-        {/* MOBILE & TABLET DEDICATED MODE SWITCHER (PRODUCTOS <-> TICKET Y CALCULADORA) */}
-        <div className="lg:hidden shrink-0 bg-white border-b border-[#C3A25D]/35 px-2.5 py-1.5 grid grid-cols-2 gap-1.5 shadow-2xs">
+        {/* PORTRAIT TABLET & MOBILE 2-STEP MODE SWITCHER */}
+        <div className="lg:hidden shrink-0 bg-white border-b-2 border-[#C3A25D]/45 px-3 py-2 grid grid-cols-2 gap-2.5 shadow-xs">
           <button
             type="button"
             onClick={() => setMobilePanel('catalog')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black transition cursor-pointer touch-manipulation ${
+            className={`min-h-[54px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm sm:text-base font-black transition cursor-pointer touch-manipulation ${
               mobilePanel === 'catalog'
-                ? 'bg-[#5C1125] text-white shadow-xs'
-                : 'bg-[#FAF8F5] text-stone-700 border border-stone-200'
+                ? 'bg-[#5C1125] text-white shadow-md'
+                : 'bg-[#FAF8F5] text-[#000000] border-2 border-stone-300'
             }`}
           >
             <ShoppingBag
-              className={`w-4 h-4 shrink-0 ${
+              className={`w-5 h-5 shrink-0 ${
                 mobilePanel === 'catalog' ? 'text-[#C3A25D]' : 'text-[#5C1125]'
               }`}
             />
-            <span>Productos</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums ${
-                mobilePanel === 'catalog'
-                  ? 'bg-white/15 text-[#f8f2e2]'
-                  : 'bg-stone-200/80 text-stone-700'
-              }`}
-            >
-              {filteredProducts.length}
-            </span>
+            <span>1. Elegir Flores</span>
           </button>
 
           <button
             type="button"
             onClick={() => setMobilePanel('ticket')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black transition cursor-pointer touch-manipulation ${
+            className={`min-h-[54px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm sm:text-base font-black transition cursor-pointer touch-manipulation ${
               mobilePanel === 'ticket'
-                ? 'bg-[#5C1125] text-white shadow-xs'
+                ? 'bg-[#535B28] text-white shadow-md'
                 : cart.length > 0
-                ? 'bg-[#f8f2e2] text-[#5C1125] border-2 border-[#C3A25D]'
-                : 'bg-[#FAF8F5] text-stone-700 border border-stone-200'
+                ? 'bg-[#f8f2e2] text-[#5C1125] border-2 border-[#5C1125]'
+                : 'bg-[#FAF8F5] text-[#000000] border-2 border-stone-300'
             }`}
           >
             <Calculator
-              className={`w-4 h-4 shrink-0 ${
+              className={`w-5 h-5 shrink-0 ${
                 mobilePanel === 'ticket' ? 'text-[#C3A25D]' : 'text-[#5C1125]'
               }`}
             />
-            <span className="truncate">Calculadora</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums shrink-0 ${
-                mobilePanel === 'ticket'
-                  ? 'bg-[#C3A25D] text-[#000000]'
-                  : cart.length > 0
-                  ? 'bg-[#5C1125] text-white'
-                  : 'bg-stone-200/80 text-stone-700'
-              }`}
-            >
-              {ticketTotalPackages > 0 ? `${ticketTotalPackages} · ${fmtMoney(ticketTotal)}` : '$0'}
+            <span className="truncate">
+              {ticketTotalPackages > 0
+                ? `2. Cobrar (${fmtMoney(ticketTotal)})`
+                : '2. Cuenta y Cobrar'}
             </span>
           </button>
         </div>
 
         {/* SPLIT POS WORKSPACE: LEFT CATALOG + RIGHT TICKET & CALCULATOR */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-          {/* LEFT PANE: VISUAL PRODUCT PHOTO GRID (~68%) */}
+          {/* LEFT PANE: CLEAR HIGH-CONTRAST FLOWER CATALOG */}
           <section
             className={`${
               mobilePanel === 'ticket' ? 'hidden lg:flex' : 'flex'
-            } flex-1 min-w-0 min-h-0 flex-col overflow-hidden px-2.5 sm:px-5 pt-2 sm:pt-3 pb-0 lg:pb-2 gap-2 sm:gap-2.5`}
+            } flex-1 min-w-0 min-h-0 flex-col overflow-hidden px-3 sm:px-5 pt-3 pb-0 lg:pb-3 gap-3`}
           >
-            {/* Caliber / Category Selector Row */}
-            <div className="shrink-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
-                <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider text-stone-600 mr-1 whitespace-nowrap">
-                  Calibre (1 toque):
-                </span>
-                {(
-                  [
-                    { id: 'lar', label: 'Largo (LAR)', shortLabel: 'Largo' },
-                    { id: 'med', label: 'Mediano (MED)', shortLabel: 'Mediano' },
-                    { id: 'chi', label: 'Chico (CHI)', shortLabel: 'Chico' },
-                  ] as const
-                ).map((cal) => (
-                  <button
-                    key={cal.id}
-                    type="button"
-                    onClick={() => setActiveCaliber(cal.id)}
-                    className={`flex-1 sm:flex-none px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 border touch-manipulation ${
-                      activeCaliber === cal.id
-                        ? 'bg-[#5C1125] text-white border-[#C3A25D] shadow-xs'
-                        : 'bg-white text-stone-700 border-stone-200 hover:border-[#C3A25D]'
+            {/* Step 1 Clear Guidance + Size Buttons + Search */}
+            <div className="shrink-0 bg-white rounded-2xl border-2 border-[#C3A25D]/50 p-3 sm:p-4 space-y-3 shadow-2xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <p className={`${largeText ? 'text-base sm:text-lg' : 'text-sm sm:text-base'} font-black text-[#5C1125]`}>
+                    Paso 1: Elige el tamaño y toca la flor
+                  </p>
+                  <p className="text-xs sm:text-sm font-semibold text-stone-600">
+                    Tamaño activo: <strong className="text-[#000000]">{activeCaliberLabel}</strong> &bull; {filteredProducts.length} variedades disponibles
+                  </p>
+                </div>
+
+                {/* Large Search Bar */}
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-5 h-5 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar flor por nombre..."
+                    aria-label="Buscar flor por nombre"
+                    className={`w-full h-12 pl-11 pr-12 rounded-xl bg-[#FAF8F5] border-2 border-stone-300 font-bold text-[#000000] placeholder:text-stone-500 focus:outline-none focus:border-[#5C1125] ${
+                      largeText ? 'text-lg' : 'text-base'
                     }`}
-                  >
-                    <span className="hidden sm:inline">{cal.label}</span>
-                    <span className="sm:hidden">{cal.shortLabel}</span>
-                  </button>
-                ))}
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Limpiar búsqueda"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-stone-600 hover:text-[#5C1125] cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              {/* Big Size (Caliber) Selector Buttons */}
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'lar', label: 'Tamaño Largo', shortLabel: 'Largo' },
+                    { id: 'med', label: 'Tamaño Mediano', shortLabel: 'Mediano' },
+                    { id: 'chi', label: 'Tamaño Chico', shortLabel: 'Chico' },
+                  ] as const
+                ).map((cal) => {
+                  const isActive = activeCaliber === cal.id;
+                  return (
+                    <button
+                      key={cal.id}
+                      type="button"
+                      onClick={() => setActiveCaliber(cal.id)}
+                      className={`min-h-[48px] px-3 py-2 rounded-xl font-black transition cursor-pointer border-2 touch-manipulation ${
+                        largeText ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
+                      } ${
+                        isActive
+                          ? 'bg-[#5C1125] text-white border-[#C3A25D] shadow-sm'
+                          : 'bg-[#FAF8F5] text-[#000000] border-stone-300 hover:border-[#5C1125]'
+                      }`}
+                    >
+                      <span className="hidden sm:inline">{cal.label}</span>
+                      <span className="sm:hidden">{cal.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Easy-to-tap Color Filters */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                 {(
                   [
                     { id: 'all', label: 'Todas' },
@@ -1052,10 +1140,12 @@ export const PosView: React.FC = () => {
                     key={cat.id}
                     type="button"
                     onClick={() => setColorFilter(cat.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                    className={`min-h-[44px] px-4 py-1.5 rounded-xl font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 border-2 touch-manipulation ${
+                      largeText ? 'text-base' : 'text-sm'
+                    } ${
                       colorFilter === cat.id
-                        ? 'bg-[#535B28] text-white'
-                        : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                        ? 'bg-[#535B28] text-white border-[#535B28]'
+                        : 'bg-white text-stone-800 border-stone-200 hover:border-[#535B28]'
                     }`}
                   >
                     {cat.label}
@@ -1064,63 +1154,43 @@ export const PosView: React.FC = () => {
               </div>
             </div>
 
-            {/* Catalog Header & Search Bar (matching reference structure) */}
-            <div className="shrink-0 bg-white rounded-2xl border border-[#C3A25D]/40 px-3 sm:px-3.5 py-1.5 sm:py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 shadow-2xs">
-              <div className="flex items-center justify-between sm:justify-start gap-2">
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#C3A25D] shrink-0" />
-                  <span className="text-xs sm:text-sm font-black tracking-tight text-[#5C1125]">
-                    ROSA DE CORTE · {activeCaliberLabel}
+            {/* Admin-only reorder tip (hidden from seniors to prevent confusion) */}
+            {isFullAdmin && adminEditMode && (
+              <div className="shrink-0 bg-[#fcfaf4] border border-[#C3A25D]/60 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-bold text-[#6d5726]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ArrowLeftRight className="w-4 h-4 text-[#C3A25D] shrink-0" />
+                  <span className="truncate">
+                    <strong className="text-[#5C1125]">Modo Edición Admin:</strong> Arrastra o usa las flechas en cada tarjeta para ordenar, o cambia foto y precios.
                   </span>
                 </div>
-                <span className="text-[11px] sm:text-xs font-semibold text-stone-500 whitespace-nowrap">
-                  ({filteredProducts.length} disp.)
-                </span>
               </div>
+            )}
 
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar variedad..."
-                  className="w-full pl-9 pr-8 py-1.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-xs sm:text-sm font-semibold text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]"
-                />
-                {searchQuery && (
+            {/* ROOMY FLOWER PHOTO CARD GRID */}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 sm:pr-1 pb-4">
+              {filteredProducts.length === 0 ? (
+                <div className="h-52 flex flex-col items-center justify-center bg-white rounded-2xl border-2 border-dashed border-[#C3A25D] text-stone-700 text-base font-bold p-6 text-center gap-3">
+                  <Store className="w-10 h-10 text-[#C3A25D]" />
+                  <span>No encontramos flores con ese filtro.</span>
                   <button
                     type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-[#5C1125] cursor-pointer"
+                    onClick={() => {
+                      setColorFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="min-h-[46px] px-5 py-2 rounded-xl bg-[#5C1125] text-white text-sm font-black cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    Ver todas las flores
                   </button>
-                )}
-              </div>
-            </div>
-
-            {/* Reorder Tip Strip (desktop/tablet) */}
-            <div className="hidden sm:flex shrink-0 bg-[#fcfaf4] border border-[#C3A25D]/45 rounded-xl px-3 py-1.5 items-center justify-between gap-2 text-[11px] text-[#6d5726]">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <ArrowLeftRight className="w-3.5 h-3.5 text-[#C3A25D] shrink-0" />
-                <span className="truncate">
-                  <strong className="text-[#5C1125]">Organizar Productos:</strong> Arrastra cualquier tarjeta para ordenar las variedades a tu gusto.
-                </span>
-              </div>
-              <span className="hidden md:inline text-[11px] font-semibold text-[#535B28] whitespace-nowrap shrink-0">
-                Toca una foto para sumar al ticket
-              </span>
-            </div>
-
-            {/* 4-COLUMN PHOTO CARD GRID */}
-            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 sm:pr-1 pb-3 lg:pb-4">
-              {filteredProducts.length === 0 ? (
-                <div className="h-48 flex flex-col items-center justify-center bg-white rounded-2xl border border-dashed border-[#C3A25D]/60 text-stone-500 text-sm font-semibold">
-                  <Store className="w-8 h-8 text-[#C3A25D] mb-2" />
-                  <span>No se encontraron variedades con ese filtro.</span>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3">
+                <div
+                  className={`grid gap-3 sm:gap-4 ${
+                    largeText
+                      ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+                      : 'grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4'
+                  }`}
+                >
                   {filteredProducts.map((prod) => {
                     const meta = getPosProductMeta(prod);
                     const effCal: PosCaliber =
@@ -1132,25 +1202,28 @@ export const PosView: React.FC = () => {
                         ? stockObj?.total || 0
                         : stockObj?.[effCal] || 0;
                     const inCartQty = cartQtyByProduct.get(prod.id) || 0;
+                    const activeItemKey = `${prod.id}__${effCal}`;
+                    const activeKeyQty = cartQtyByKey.get(activeItemKey) || 0;
+                    const canDrag = isFullAdmin && adminEditMode;
 
                     return (
                       <div
                         key={prod.id}
-                        draggable
-                        onDragStart={() => setDraggedProductId(prod.id)}
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={() => handleDropProduct(prod.id)}
-                        onDragEnd={() => setDraggedProductId(null)}
+                        draggable={canDrag}
+                        onDragStart={canDrag ? () => setDraggedProductId(prod.id) : undefined}
+                        onDragOver={canDrag ? (e) => e.preventDefault() : undefined}
+                        onDrop={canDrag ? () => handleDropProduct(prod.id) : undefined}
+                        onDragEnd={canDrag ? () => setDraggedProductId(null) : undefined}
                         onClick={() => addToCart(prod, effCal, 1)}
-                        className={`group bg-white rounded-2xl border transition-all duration-150 overflow-hidden flex flex-col cursor-pointer ${
+                        className={`group bg-white rounded-2xl border-2 transition-all duration-150 overflow-hidden flex flex-col cursor-pointer touch-manipulation ${
                           draggedProductId === prod.id
                             ? 'opacity-50 border-[#5C1125] scale-[0.98]'
                             : inCartQty > 0
-                            ? 'border-[#5C1125] ring-2 ring-[#5C1125]/15 shadow-sm'
-                            : 'border-[#C3A25D]/45 hover:border-[#5C1125] hover:shadow-md'
+                            ? 'border-[#5C1125] ring-2 ring-[#5C1125]/20 shadow-md'
+                            : 'border-[#C3A25D]/55 hover:border-[#5C1125] hover:shadow-md'
                         }`}
                       >
-                        {/* 4:3 Studio Rose Photograph */}
+                        {/* 4:3 Rose Photo */}
                         <div className="relative aspect-[4/3] w-full bg-[#f8f2e2] overflow-hidden">
                           <img
                             src={meta.imageSrc}
@@ -1160,110 +1233,154 @@ export const PosView: React.FC = () => {
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
 
-                          {/* + Opciones button (top-left, matching reference) */}
+                          {/* More options (custom quantity/price) button */}
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               openOptionsModal(prod, 'sell');
                             }}
-                            className="absolute top-2 left-2 px-2 py-1 rounded-lg bg-[#FAF8F5]/95 hover:bg-[#C3A25D] text-[#000000] text-[11px] font-extrabold shadow-sm border border-[#C3A25D]/70 transition cursor-pointer"
+                            className="absolute top-2 left-2 min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white/95 hover:bg-[#C3A25D] text-[#000000] text-xs font-black shadow-md border border-[#C3A25D] transition cursor-pointer"
                           >
                             + Opciones
                           </button>
 
-                          {/* Drag Handle / Admin Quick Photo Button (top-right) */}
-                          {adminEditMode && isFullAdmin ? (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openOptionsModal(prod, 'edit');
-                              }}
-                              title="Cambiar foto o precios"
-                              className="absolute top-2 right-2 p-1.5 rounded-lg bg-[#5C1125] hover:bg-[#3f0918] text-[#C3A25D] shadow-sm cursor-pointer"
-                            >
-                              <Camera className="w-3.5 h-3.5" />
-                            </button>
-                          ) : (
-                            <span
-                              title="Arrastrar para reordenar"
-                              className="absolute top-2 right-2 p-1 rounded-lg bg-black/35 text-white/90"
-                            >
-                              <GripVertical className="w-3.5 h-3.5" />
-                            </span>
+                          {/* Admin-only photo edit / drag indicator */}
+                          {adminEditMode && isFullAdmin && (
+                            <div className="absolute top-2 right-2 flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openOptionsModal(prod, 'edit');
+                                }}
+                                title="Cambiar foto o precios"
+                                className="p-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-[#C3A25D] shadow-sm cursor-pointer"
+                              >
+                                <Camera className="w-4 h-4" />
+                              </button>
+                              <span
+                                title="Arrastrar para reordenar"
+                                className="p-1.5 rounded-xl bg-black/55 text-white"
+                              >
+                                <GripVertical className="w-4 h-4" />
+                              </span>
+                            </div>
                           )}
 
-                          {/* In-cart quantity badge (bottom-left when > 0) */}
+                          {/* In-cart quantity badge */}
                           {inCartQty > 0 && (
-                            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-lg bg-[#5C1125] text-[#C3A25D] text-[11px] font-black tabular-nums shadow-sm">
-                              {inCartQty} en ticket
+                            <span className="absolute bottom-2 left-2 px-2.5 py-1 rounded-xl bg-[#535B28] text-white text-xs sm:text-sm font-black tabular-nums shadow-md border border-white/40">
+                              {inCartQty} en cuenta
                             </span>
                           )}
 
-                          {/* Price Tag Overlay (bottom-right, matching reference) */}
-                          <span className="absolute bottom-2 right-2 px-2.5 py-0.5 rounded-lg bg-[#000000]/85 text-white text-xs sm:text-sm font-black tabular-nums border border-[#C3A25D]/60 shadow-sm">
+                          {/* High-contrast Price Overlay */}
+                          <span className="absolute bottom-2 right-2 px-3 py-1 rounded-xl bg-[#000000]/90 text-white text-sm sm:text-base font-black tabular-nums border border-[#C3A25D] shadow-md">
                             {fmtMoney(price)}
                           </span>
                         </div>
 
-                        {/* Card Details */}
-                        <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
+                        {/* Clear Card Info + Unmistakable Touch Action */}
+                        <div className="p-3 sm:p-3.5 flex-1 flex flex-col justify-between gap-2.5">
                           <div>
-                            <h3 className="text-xs sm:text-sm font-black text-[#000000] uppercase leading-tight truncate">
+                            <h3
+                              className={`font-black text-[#000000] uppercase leading-snug line-clamp-2 ${
+                                largeText ? 'text-lg sm:text-xl' : 'text-sm sm:text-base'
+                              }`}
+                            >
                               {prod.name}
                             </h3>
-                            <p className="text-[11px] text-stone-500 truncate mt-0.5">
-                              {meta.colorLabel} &bull; Stock:{' '}
-                              <span
-                                className={`font-bold tabular-nums ${
-                                  stockForCal > 0 ? 'text-[#535B28]' : 'text-stone-400'
+                            <p
+                              className={`text-stone-700 font-semibold mt-1 ${
+                                largeText ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
+                              }`}
+                            >
+                              {meta.colorLabel} &bull;{' '}
+                              {effCal === 'direct'
+                                ? 'Paquete único'
+                                : CALIBER_LABELS[effCal].full}
+                              {' · '}Disp.:{' '}
+                              <strong
+                                className={`tabular-nums ${
+                                  stockForCal > 0 ? 'text-[#535B28]' : 'text-stone-500'
                                 }`}
                               >
                                 {stockForCal}
-                              </span>
+                              </strong>
                             </p>
                           </div>
 
-                          <div className="pt-1.5 border-t border-stone-100 flex items-center justify-between gap-1">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#9f8241]">
-                              {effCal === 'direct'
-                                ? 'PAQUETE ÚNICO'
-                                : `CAL. ${CALIBER_LABELS[effCal].full}`}
-                            </span>
-                            <span className="text-xs sm:text-sm font-black text-[#5C1125] tabular-nums">
-                              {fmtMoney(price)}
-                            </span>
+                          {/* Instant 1-Tap Add or Inline +/- Stepper */}
+                          <div onClick={(e) => e.stopPropagation()}>
+                            {activeKeyQty > 0 ? (
+                              <div className="flex items-center justify-between gap-1.5 bg-[#FAF8F5] border-2 border-[#5C1125] rounded-xl p-1">
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartItemQty(activeItemKey, -1)}
+                                  aria-label={`Quitar 1 ${prod.name}`}
+                                  className="min-w-[44px] min-h-[44px] rounded-lg bg-white hover:bg-stone-200 text-[#000000] border border-stone-300 flex items-center justify-center cursor-pointer active:scale-95 transition touch-manipulation"
+                                >
+                                  <Minus className="w-5 h-5" />
+                                </button>
+                                <span
+                                  className={`font-black text-[#5C1125] tabular-nums text-center px-1 ${
+                                    largeText ? 'text-lg' : 'text-base'
+                                  }`}
+                                >
+                                  {activeKeyQty} paq
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => addToCart(prod, effCal, 1)}
+                                  aria-label={`Agregar 1 ${prod.name}`}
+                                  className="min-w-[44px] min-h-[44px] rounded-lg bg-[#5C1125] hover:bg-[#3f0918] text-white flex items-center justify-center cursor-pointer active:scale-95 transition touch-manipulation"
+                                >
+                                  <Plus className="w-5 h-5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => addToCart(prod, effCal, 1)}
+                                className={`w-full min-h-[46px] px-3 py-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white font-black flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition cursor-pointer touch-manipulation ${
+                                  largeText ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
+                                }`}
+                              >
+                                <Plus className="w-5 h-5 text-[#C3A25D] shrink-0" />
+                                <span>Agregar</span>
+                              </button>
+                            )}
                           </div>
 
-                          {/* Touch Reorder & Edit Bar when Admin Edit Mode is ON */}
+                          {/* Admin Reorder & Edit Controls */}
                           {adminEditMode && isFullAdmin && (
                             <div
                               onClick={(e) => e.stopPropagation()}
-                              className="pt-1.5 border-t border-[#C3A25D]/30 flex items-center justify-between gap-1"
+                              className="pt-2 border-t border-[#C3A25D]/30 flex items-center justify-between gap-1.5"
                             >
                               <button
                                 type="button"
                                 onClick={() => handleMoveProductStep(prod.id, -1)}
-                                className="p-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
+                                className="min-w-[40px] min-h-[40px] rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 flex items-center justify-center cursor-pointer"
                                 title="Mover a la izquierda"
                               >
-                                <ChevronLeft className="w-3.5 h-3.5" />
+                                <ChevronLeft className="w-4 h-4" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openOptionsModal(prod, 'edit')}
-                                className="flex-1 py-1 px-2 rounded-lg bg-[#fbf2f4] hover:bg-[#ebccd4] text-[#5C1125] text-[10px] font-bold cursor-pointer text-center"
+                                className="flex-1 min-h-[40px] px-2 rounded-xl bg-[#fbf2f4] hover:bg-[#ebccd4] text-[#5C1125] text-xs font-extrabold cursor-pointer text-center"
                               >
                                 Foto / Precios
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleMoveProductStep(prod.id, 1)}
-                                className="p-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
+                                className="min-w-[40px] min-h-[40px] rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 flex items-center justify-center cursor-pointer"
                                 title="Mover a la derecha"
                               >
-                                <ChevronRight className="w-3.5 h-3.5" />
+                                <ChevronRight className="w-4 h-4" />
                               </button>
                             </div>
                           )}
@@ -1274,71 +1391,101 @@ export const PosView: React.FC = () => {
                 </div>
               )}
             </div>
-            {/* MOBILE & TABLET STICKY BOTTOM CHECKOUT BAR */}
-            <div className="lg:hidden shrink-0 -mx-2.5 sm:-mx-5 px-3 py-2 safe-bottom bg-white border-t border-[#C3A25D]/50 shadow-[0_-4px_14px_rgba(0,0,0,0.06)] flex items-center justify-between gap-2.5">
+
+            {/* PORTRAIT TABLET & MOBILE STICKY BOTTOM CHECKOUT BAR */}
+            <div className="lg:hidden shrink-0 -mx-3 sm:-mx-5 px-4 py-3 safe-bottom bg-white border-t-2 border-[#C3A25D] shadow-[0_-6px_18px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3">
               <div className="min-w-0 leading-tight">
-                <span className="block text-[10px] font-extrabold uppercase tracking-wide text-stone-500">
-                  {ticketTotalPackages} paquete(s) en ticket
+                <span className="block text-xs sm:text-sm font-extrabold text-stone-700">
+                  {ticketTotalPackages} paquete(s)
                 </span>
-                <span className="block text-base sm:text-lg font-black text-[#5C1125] tabular-nums">
-                  {fmtMoney(ticketTotal)}{' '}
-                  <span className="text-[10px] font-extrabold text-[#8a6d2b]">MXN</span>
+                <span className="block text-xl sm:text-2xl font-black text-[#5C1125] tabular-nums">
+                  {fmtMoney(ticketTotal)}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setMobilePanel('ticket')}
-                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs sm:text-sm font-black shadow-md transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
+                className="min-h-[54px] flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#535B28] hover:bg-[#3f461d] text-white text-base font-black shadow-md transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
               >
-                <Calculator className="w-4 h-4 text-[#C3A25D]" />
-                <span>Calculadora y Cobrar</span>
+                <Calculator className="w-5 h-5 text-[#C3A25D]" />
+                <span>IR A COBRAR</span>
               </button>
             </div>
           </section>
 
-          {/* RIGHT PANE: PERMANENT TICKET + TOUCH CALCULATOR (~33%) */}
+          {/* RIGHT PANE: STEP 2 — CUSTOMER ACCOUNT & LARGE TOUCH CALCULATOR */}
           <aside
             className={`${
               mobilePanel === 'catalog' ? 'hidden lg:flex' : 'flex'
-            } flex-1 lg:flex-none w-full lg:w-[375px] xl:w-[405px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-[#C3A25D]/45 flex-col h-full min-h-0 overflow-y-auto shadow-lg`}
+            } flex-1 lg:flex-none w-full lg:w-[420px] xl:w-[460px] shrink-0 bg-white border-t-2 lg:border-t-0 lg:border-l-2 border-[#C3A25D]/50 flex-col h-full min-h-0 overflow-y-auto shadow-lg`}
           >
-            {/* Ticket Header */}
-            <div className="shrink-0 px-3.5 py-2 border-b border-stone-100 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-[#5C1125]" />
-                <h2 className="text-xs sm:text-sm font-black tracking-tight text-[#000000]">
-                  TICKET DE VENTA
-                </h2>
-                <span className="px-2 py-0.5 rounded-md bg-[#f8f2e2] text-[#8a6d2b] text-[11px] font-extrabold tabular-nums border border-[#C3A25D]/40">
-                  {ticketTotalPackages} paq
-                </span>
+            {/* Account Header */}
+            <div className="shrink-0 px-4 py-3 border-b border-stone-200 flex items-center justify-between gap-2 bg-[#FAF8F5]">
+              <div className="flex items-center gap-2 min-w-0">
+                <Receipt className="w-5 h-5 text-[#5C1125] shrink-0" />
+                <div className="min-w-0">
+                  <h2 className={`${largeText ? 'text-base sm:text-lg' : 'text-sm sm:text-base'} font-black tracking-tight text-[#000000] truncate`}>
+                    Paso 2: Cuenta del Cliente
+                  </h2>
+                  <p className="text-xs font-bold text-stone-600 tabular-nums">
+                    {ticketTotalPackages} paquete(s) agregados
+                  </p>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setMobilePanel('catalog')}
-                  className="lg:hidden px-2 py-1 rounded-lg bg-[#FAF8F5] border border-[#C3A25D]/50 text-[11px] font-extrabold text-[#5C1125] flex items-center gap-1 cursor-pointer touch-manipulation"
+                  className="lg:hidden min-h-[44px] px-3 py-1.5 rounded-xl bg-white border-2 border-[#5C1125] text-sm font-black text-[#5C1125] flex items-center gap-1 cursor-pointer touch-manipulation"
                 >
-                  <Plus className="w-3 h-3" />
-                  <span>Productos</span>
+                  <Plus className="w-4 h-4" />
+                  <span>Flores</span>
                 </button>
-                {cart.length > 0 && (
+                {cart.length > 0 && !confirmClearCart && (
                   <button
                     type="button"
-                    onClick={clearCart}
-                    className="text-[11px] font-bold text-[#5C1125] hover:underline flex items-center gap-1 cursor-pointer"
+                    onClick={() => setConfirmClearCart(true)}
+                    className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#fbf2f4] border border-stone-300 text-xs sm:text-sm font-extrabold text-[#5C1125] flex items-center gap-1.5 cursor-pointer touch-manipulation"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Vaciar</span>
+                    <Trash2 className="w-4 h-4" />
+                    <span>Borrar todo</span>
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Client Selector (single compact row) */}
-            <div className="shrink-0 px-3.5 py-1.5 border-b border-stone-100">
-              <div className={`grid gap-1.5 ${selectedClientId ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {/* Safe inline confirmation before clearing the full ticket */}
+            {confirmClearCart && cart.length > 0 && (
+              <div className="shrink-0 px-4 py-3 bg-[#fbf2f4] border-b-2 border-[#5C1125] flex items-center justify-between gap-2">
+                <span className="text-sm font-black text-[#5C1125]">
+                  ¿Borrar toda la cuenta?
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#5C1125] text-white text-sm font-black cursor-pointer"
+                  >
+                    Sí, borrar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearCart(false)}
+                    className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-white border-2 border-stone-300 text-[#000000] text-sm font-black cursor-pointer"
+                  >
+                    No
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Client Selector */}
+            <div className="shrink-0 px-4 py-2.5 border-b border-stone-200 bg-white">
+              <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 mb-1.5">
+                Cliente (Opcional)
+              </label>
+              <div className={`grid gap-2 ${selectedClientId ? 'grid-cols-1' : 'grid-cols-2'}`}>
                 <select
                   value={selectedClientId}
                   onChange={(e) => {
@@ -1346,13 +1493,13 @@ export const PosView: React.FC = () => {
                     if (e.target.value) setCustomClientName('');
                   }}
                   aria-label="Cliente registrado"
-                  className="w-full px-2 py-1.5 rounded-lg bg-[#FAF8F5] border border-stone-200 text-xs font-bold text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125] cursor-pointer truncate"
+                  className="w-full h-11 px-3 rounded-xl bg-[#FAF8F5] border-2 border-stone-300 text-sm font-bold text-[#000000] focus:outline-none focus:border-[#5C1125] cursor-pointer truncate"
                 >
                   <option value="">Público General</option>
                   {salesClients.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
-                      {c.balance > 0 ? ` (${fmtMoney(c.balance)})` : ''}
+                      {c.balance > 0 ? ` (Debe ${fmtMoney(c.balance)})` : ''}
                     </option>
                   ))}
                 </select>
@@ -1361,173 +1508,186 @@ export const PosView: React.FC = () => {
                     type="text"
                     value={customClientName}
                     onChange={(e) => setCustomClientName(e.target.value)}
-                    placeholder="Cliente (Opcional)..."
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-semibold text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]"
+                    placeholder="Escribir nombre..."
+                    className="w-full h-11 px-3 rounded-xl bg-white border-2 border-stone-300 text-sm font-bold text-[#000000] placeholder:text-stone-400 focus:outline-none focus:border-[#5C1125]"
                   />
                 )}
               </div>
             </div>
 
-            {/* Scrollable Cart Items (bounded on mobile so full calculator stays immediately visible) */}
-            <div className="shrink-0 lg:shrink lg:flex-1 max-h-[26vh] sm:max-h-[30vh] lg:max-h-none min-h-[54px] overflow-y-auto px-3.5 py-1.5 space-y-1.5 bg-[#FAF8F5]/50">
+            {/* Scrollable Cart Items */}
+            <div className="shrink-0 lg:shrink lg:flex-1 max-h-[28vh] sm:max-h-[32vh] lg:max-h-none min-h-[72px] overflow-y-auto px-4 py-2.5 space-y-2.5 bg-[#FAF8F5]/70">
               {cart.length === 0 ? (
-                <div className="h-full min-h-[48px] flex items-center justify-center rounded-xl border border-dashed border-[#C3A25D]/60 bg-[#fcfaf4] text-xs font-semibold text-[#8a6d2b] px-3 py-2 text-center">
+                <div className="h-full min-h-[64px] flex items-center justify-center rounded-2xl border-2 border-dashed border-[#C3A25D] bg-[#fcfaf4] text-sm sm:text-base font-bold text-[#6d5726] px-4 py-4 text-center">
                   <span className="hidden lg:inline">
-                    Ticket vacío &bull; Toca productos a la izquierda
+                    Cuenta vacía &bull; Toca cualquier flor a la izquierda para agregarla
                   </span>
                   <span className="lg:hidden">
-                    Ticket vacío &bull; Toca &ldquo;+ Productos&rdquo; para agregar rosas
+                    Cuenta vacía &bull; Toca &ldquo;1. Elegir Flores&rdquo; para agregar flores
                   </span>
                 </div>
               ) : (
                 cart.map((item) => (
                   <div
                     key={item.key}
-                    className="bg-white rounded-xl border border-stone-200 p-2 flex items-center gap-2 shadow-2xs"
+                    className="bg-white rounded-2xl border-2 border-stone-200 p-2.5 sm:p-3 space-y-2 shadow-2xs"
                   >
-                    <img
-                      src={item.imageSrc}
-                      alt={item.productName}
-                      referrerPolicy="no-referrer"
-                      className="w-10 h-10 rounded-lg object-cover shrink-0 border border-[#C3A25D]/40"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-black text-[#000000] uppercase truncate">
-                          {item.productName}
-                        </span>
-                        <span className="text-[10px] font-extrabold text-[#5C1125] bg-[#fbf2f4] px-1.5 py-0.5 rounded shrink-0">
-                          {CALIBER_LABELS[item.caliber].short}
-                        </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={item.imageSrc}
+                          alt={item.productName}
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[#C3A25D]/50"
+                        />
+                        <div className="min-w-0">
+                          <span
+                            className={`block font-black text-[#000000] uppercase leading-tight truncate ${
+                              largeText ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
+                            }`}
+                          >
+                            {item.productName}
+                          </span>
+                          <span className="text-xs sm:text-sm font-bold text-[#5C1125]">
+                            Tamaño: {CALIBER_LABELS[item.caliber].full}
+                          </span>
+                        </div>
                       </div>
 
-                      <div className="mt-1 flex items-center justify-between gap-1.5">
-                        {/* Editable Unit Price */}
-                        <div className="flex items-center text-[11px] font-bold text-stone-600">
-                          <span className="mr-0.5">$</span>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={item.unitPrice}
-                            onChange={(e) =>
-                              updateCartItemPrice(item.key, e.target.value)
-                            }
-                            aria-label={`Precio unitario ${item.productName}`}
-                            className="w-14 px-1 py-0.5 rounded border border-stone-200 bg-[#FAF8F5] text-xs font-bold tabular-nums text-[#000000] focus:outline-none focus:border-[#5C1125]"
-                          />
-                        </div>
+                      <button
+                        type="button"
+                        onClick={() => removeCartItem(item.key)}
+                        aria-label={`Quitar ${item.productName}`}
+                        className="min-w-[40px] min-h-[40px] rounded-xl bg-stone-100 hover:bg-[#fbf2f4] text-stone-600 hover:text-[#5C1125] flex items-center justify-center cursor-pointer shrink-0 touch-manipulation"
+                        title="Quitar de la cuenta"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
 
-                        {/* Qty Stepper */}
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateCartItemQty(item.key, -1)}
-                            className="w-6 h-6 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#000000] flex items-center justify-center cursor-pointer"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="w-6 text-center text-xs font-black tabular-nums">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartItemQty(item.key, 1)}
-                            className="w-6 h-6 rounded-lg bg-[#5C1125] hover:bg-[#3f0918] text-white flex items-center justify-center cursor-pointer"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-100">
+                      {/* Editable Unit Price */}
+                      <div className="flex items-center text-sm font-extrabold text-stone-700">
+                        <span className="mr-1">$</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.unitPrice}
+                          onChange={(e) =>
+                            updateCartItemPrice(item.key, e.target.value)
+                          }
+                          aria-label={`Precio unitario ${item.productName}`}
+                          className="w-20 h-10 px-2 rounded-xl border-2 border-stone-300 bg-[#FAF8F5] text-sm sm:text-base font-black tabular-nums text-[#000000] focus:outline-none focus:border-[#5C1125]"
+                        />
+                      </div>
 
-                        {/* Line Subtotal */}
-                        <span className="text-xs font-black text-[#000000] tabular-nums min-w-[60px] text-right">
-                          {fmtMoney(item.quantity * item.unitPrice)}
-                        </span>
-
+                      {/* Large Accessible Qty Stepper */}
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => removeCartItem(item.key)}
-                          className="text-stone-400 hover:text-[#5C1125] p-0.5 cursor-pointer"
-                          title="Quitar línea"
+                          onClick={() => updateCartItemQty(item.key, -1)}
+                          aria-label="Restar 1 paquete"
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-stone-200 hover:bg-stone-300 text-[#000000] flex items-center justify-center cursor-pointer active:scale-95 transition touch-manipulation"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <Minus className="w-5 h-5" />
+                        </button>
+                        <span className="min-w-[32px] text-center text-base sm:text-lg font-black tabular-nums text-[#000000]">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartItemQty(item.key, 1)}
+                          aria-label="Sumar 1 paquete"
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white flex items-center justify-center cursor-pointer active:scale-95 transition touch-manipulation"
+                        >
+                          <Plus className="w-5 h-5" />
                         </button>
                       </div>
+
+                      {/* Line Subtotal */}
+                      <span
+                        className={`font-black text-[#000000] tabular-nums text-right min-w-[78px] ${
+                          largeText ? 'text-lg' : 'text-base'
+                        }`}
+                      >
+                        {fmtMoney(item.quantity * item.unitPrice)}
+                      </span>
                     </div>
                   </div>
                 ))
               )}
             </div>
 
-            {/* PERMANENT CHECKOUT & TOUCH CALCULATOR DOCK */}
-            <div className="shrink-0 px-3.5 pt-2 pb-3 lg:pb-2.5 safe-bottom border-t border-[#C3A25D]/40 bg-white space-y-2 lg:space-y-1.5">
-              {/* Total Highlight Box */}
-              <div className="rounded-xl bg-[#f8f2e2] border-2 border-[#C3A25D] px-3 py-1.5 flex items-center justify-between gap-2">
+            {/* STEP 3 — PERMANENT HIGH-CONTRAST CHECKOUT & CALCULATOR DOCK */}
+            <div className="shrink-0 px-4 pt-3 pb-4 safe-bottom border-t-2 border-[#C3A25D]/60 bg-white space-y-3">
+              {/* Oversized TOTAL A COBRAR Box */}
+              <div className="rounded-2xl bg-[#f8f2e2] border-2 border-[#C3A25D] px-4 py-3 flex items-center justify-between gap-2">
                 <div className="leading-tight">
-                  <span className="block text-[10px] font-black uppercase tracking-wider text-[#5C1125]">
-                    TOTAL A COBRAR:
+                  <span className="block text-xs sm:text-sm font-black uppercase tracking-wide text-[#5C1125]">
+                    TOTAL A COBRAR
                   </span>
-                  <span className="text-[10px] font-bold text-stone-700 tabular-nums">
-                    {ticketTotalPackages} paquete(s) en ticket
+                  <span className="text-xs sm:text-sm font-bold text-stone-700 tabular-nums">
+                    {ticketTotalPackages} paquete(s)
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="text-xl font-black text-[#5C1125] tabular-nums">
+                  <span
+                    className={`font-black text-[#5C1125] tabular-nums ${
+                      largeText ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'
+                    }`}
+                  >
                     {fmtMoney(ticketTotal)}
-                  </span>
-                  <span className="text-[10px] font-extrabold text-[#8a6d2b] ml-1">
-                    MXN
                   </span>
                 </div>
               </div>
 
-              {/* Payment Method Buttons */}
-              <div className="grid grid-cols-3 gap-1.5">
+              {/* Large Payment Method Buttons */}
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('contado')}
-                  className={`flex items-center justify-center gap-1 py-2 lg:py-1.5 px-2 rounded-lg text-xs lg:text-[11px] font-extrabold border transition cursor-pointer whitespace-nowrap touch-manipulation ${
+                  className={`min-h-[48px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-sm font-black border-2 transition cursor-pointer whitespace-nowrap touch-manipulation ${
                     paymentMethod === 'contado'
-                      ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-xs'
-                      : 'bg-white text-stone-700 border-stone-200 hover:border-[#C3A25D]'
+                      ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-sm'
+                      : 'bg-white text-[#000000] border-stone-300 hover:border-[#5C1125]'
                   }`}
                 >
-                  <Banknote className="w-3.5 h-3.5 shrink-0" />
+                  <Banknote className="w-5 h-5 shrink-0" />
                   <span>Efectivo</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('deposito')}
-                  className={`flex items-center justify-center gap-1 py-2 lg:py-1.5 px-2 rounded-lg text-xs lg:text-[11px] font-extrabold border transition cursor-pointer whitespace-nowrap touch-manipulation ${
+                  className={`min-h-[48px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-sm font-black border-2 transition cursor-pointer whitespace-nowrap touch-manipulation ${
                     paymentMethod === 'deposito'
-                      ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-xs'
-                      : 'bg-white text-stone-700 border-stone-200 hover:border-[#C3A25D]'
+                      ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-sm'
+                      : 'bg-white text-[#000000] border-stone-300 hover:border-[#5C1125]'
                   }`}
                 >
-                  <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">Tarjeta / SPEI</span>
-                  <span className="sm:hidden">Tarjeta</span>
+                  <CreditCard className="w-5 h-5 shrink-0" />
+                  <span>Tarjeta</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('credito')}
-                  className={`flex items-center justify-center gap-1 py-2 lg:py-1.5 px-2 rounded-lg text-xs lg:text-[11px] font-extrabold border transition cursor-pointer whitespace-nowrap touch-manipulation ${
+                  className={`min-h-[48px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-sm font-black border-2 transition cursor-pointer whitespace-nowrap touch-manipulation ${
                     paymentMethod === 'credito'
-                      ? 'bg-[#535B28] text-white border-[#535B28] shadow-xs'
-                      : 'bg-white text-stone-700 border-stone-200 hover:border-[#C3A25D]'
+                      ? 'bg-[#535B28] text-white border-[#535B28] shadow-sm'
+                      : 'bg-white text-[#000000] border-stone-300 hover:border-[#535B28]'
                   }`}
                 >
-                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <Clock className="w-5 h-5 shrink-0" />
                   <span>Crédito</span>
                 </button>
               </div>
 
-              {/* Quick Bills Row */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wide text-stone-500">
-                  <span>
+              {/* Quick Bills + Exact Cash Button */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-extrabold text-stone-700">
                     {paymentMethod === 'credito'
-                      ? 'ANTICIPO / ABONO INICIAL (OPCIONAL):'
-                      : 'BILLETES RÁPIDOS (1 TOQUE):'}
+                      ? 'Anticipo (opcional):'
+                      : '¿Con qué billete paga?'}
                   </span>
                   <button
                     type="button"
@@ -1539,14 +1699,14 @@ export const PosView: React.FC = () => {
                         setCashInput(ticketTotal > 0 ? String(ticketTotal) : '');
                       }
                     }}
-                    className="text-[#5C1125] hover:underline cursor-pointer tabular-nums"
+                    className="min-h-[40px] px-3 py-1 rounded-xl bg-[#f7f8f2] hover:bg-[#e8eed4] border-2 border-[#535B28] text-[#535B28] text-xs sm:text-sm font-black cursor-pointer tabular-nums touch-manipulation"
                   >
                     {paymentMethod === 'credito'
                       ? 'Todo a crédito ($0)'
-                      : `Exacto (${fmtMoney(ticketTotal)})`}
+                      : `Pago Exacto (${fmtMoney(ticketTotal)})`}
                   </button>
                 </div>
-                <div className="grid grid-cols-5 gap-1.5 lg:gap-1">
+                <div className="grid grid-cols-5 gap-1.5">
                   {QUICK_BILLS.map((bill) => (
                     <button
                       key={bill}
@@ -1555,7 +1715,7 @@ export const PosView: React.FC = () => {
                         if (paymentMethod === 'deposito') setPaymentMethod('contado');
                         setCashInput(String(bill));
                       }}
-                      className="py-2 lg:py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#f8f2e2] border border-[#C3A25D]/50 text-[#000000] text-xs lg:text-[11px] font-extrabold tabular-nums transition active:scale-95 cursor-pointer touch-manipulation"
+                      className="min-h-[46px] py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#f8f2e2] border-2 border-[#C3A25D]/70 text-[#000000] text-sm sm:text-base font-black tabular-nums transition active:scale-95 cursor-pointer touch-manipulation"
                     >
                       ${bill}
                     </button>
@@ -1563,17 +1723,25 @@ export const PosView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Received & Change / Credit Advance Display */}
-              <div className="rounded-xl border-2 border-[#C3A25D]/60 bg-[#FAF8F5] px-3 py-1.5 flex items-center justify-between gap-2">
+              {/* Oversized RECIBIDO & CAMBIO A ENTREGAR Readout */}
+              <div
+                className={`rounded-2xl border-2 px-4 py-3 flex items-center justify-between gap-2 ${
+                  paymentMethod === 'contado' && cashReceivedNum > 0 && changeDue < 0
+                    ? 'border-[#5C1125] bg-[#fbf2f4]'
+                    : paymentMethod === 'contado' && changeDue >= 0 && ticketTotal > 0
+                    ? 'border-[#535B28] bg-[#f7f8f2]'
+                    : 'border-[#C3A25D] bg-[#FAF8F5]'
+                }`}
+              >
                 <div>
-                  <span className="block text-[9px] font-extrabold uppercase text-stone-500">
+                  <span className="block text-xs font-extrabold uppercase text-stone-600">
                     {paymentMethod === 'contado'
-                      ? 'EFECTIVO RECIBIDO'
+                      ? 'RECIBIDO'
                       : paymentMethod === 'deposito'
-                      ? 'PAGO TARJETA / SPEI'
-                      : 'ANTICIPO RECIBIDO'}
+                      ? 'TARJETA / TRANSF.'
+                      : 'ANTICIPO'}
                   </span>
-                  <span className="text-base font-black text-[#000000] tabular-nums">
+                  <span className="text-xl sm:text-2xl font-black text-[#000000] tabular-nums">
                     {paymentMethod === 'contado'
                       ? fmtMoney(cashReceivedNum)
                       : paymentMethod === 'deposito'
@@ -1583,78 +1751,116 @@ export const PosView: React.FC = () => {
                 </div>
 
                 <div className="text-right">
-                  <span className="block text-[9px] font-extrabold uppercase text-stone-500">
-                    {paymentMethod === 'contado'
-                      ? changeDue >= 0
-                        ? 'CAMBIO A ENTREGAR'
-                        : 'FALTANTE'
-                      : paymentMethod === 'credito'
-                      ? 'SALDO A CRÉDITO'
-                      : 'ESTADO'}
-                  </span>
                   <span
-                    className={`text-base font-black tabular-nums ${
+                    className={`block text-xs font-black uppercase ${
                       paymentMethod === 'contado'
                         ? changeDue >= 0
                           ? 'text-[#535B28]'
                           : 'text-[#5C1125]'
                         : paymentMethod === 'credito'
-                        ? 'text-amber-700'
+                        ? 'text-amber-800'
+                        : 'text-[#535B28]'
+                    }`}
+                  >
+                    {paymentMethod === 'contado'
+                      ? changeDue >= 0
+                        ? 'CAMBIO A ENTREGAR'
+                        : 'FALTAN'
+                      : paymentMethod === 'credito'
+                      ? 'QUEDA A DEBER'
+                      : 'PAGO EXACTO'}
+                  </span>
+                  <span
+                    className={`text-xl sm:text-2xl font-black tabular-nums ${
+                      paymentMethod === 'contado'
+                        ? changeDue >= 0
+                          ? 'text-[#535B28]'
+                          : 'text-[#5C1125]'
+                        : paymentMethod === 'credito'
+                        ? 'text-amber-800'
                         : 'text-[#535B28]'
                     }`}
                   >
                     {paymentMethod === 'contado'
                       ? fmtMoney(Math.abs(changeDue))
                       : paymentMethod === 'credito'
-                      ? fmtMoney(Math.max(0, ticketTotal - Math.min(ticketTotal, Math.max(0, cashReceivedNum))))
-                      : 'EXACTO'}
+                      ? fmtMoney(
+                          Math.max(
+                            0,
+                            ticketTotal - Math.min(ticketTotal, Math.max(0, cashReceivedNum))
+                          )
+                        )
+                      : fmtMoney(ticketTotal)}
                   </span>
                 </div>
               </div>
 
-              {/* Permanent 4x3 Touch Numeric Keypad */}
-              <div className="grid grid-cols-3 gap-1.5 lg:gap-1">
-                {['7', '8', '9', '4', '5', '6', '1', '2', '3', 'C', '0', '.'].map(
-                  (key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => handleKeypadPress(key)}
-                      className={`py-3 lg:py-1.5 rounded-xl lg:rounded-lg text-base lg:text-sm font-black tabular-nums transition active:scale-95 cursor-pointer border touch-manipulation ${
-                        key === 'C'
-                          ? 'bg-[#000000] hover:bg-stone-800 text-white border-[#000000]'
-                          : 'bg-white hover:bg-[#FAF8F5] text-[#000000] border-stone-200 shadow-2xs'
-                      }`}
-                    >
-                      {key}
-                    </button>
-                  )
-                )}
+              {/* Large Touch Numeric Keypad (Clear Spanish Labels + Backspace) */}
+              <div className="grid grid-cols-3 gap-2">
+                {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onClick={() => handleKeypadPress(digit)}
+                    className="min-h-[50px] py-2.5 rounded-xl text-xl font-black tabular-nums transition active:scale-95 cursor-pointer border-2 bg-white hover:bg-[#FAF8F5] text-[#000000] border-stone-300 shadow-2xs touch-manipulation"
+                  >
+                    {digit}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => handleKeypadPress('C')}
+                  className="min-h-[50px] py-2.5 rounded-xl text-sm sm:text-base font-black transition active:scale-95 cursor-pointer border-2 bg-[#000000] hover:bg-stone-800 text-white border-[#000000] touch-manipulation"
+                >
+                  Limpiar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleKeypadPress('0')}
+                  className="min-h-[50px] py-2.5 rounded-xl text-xl font-black tabular-nums transition active:scale-95 cursor-pointer border-2 bg-white hover:bg-[#FAF8F5] text-[#000000] border-stone-300 shadow-2xs touch-manipulation"
+                >
+                  0
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleKeypadPress('BACKSPACE')}
+                  aria-label="Borrar último número"
+                  className="min-h-[50px] py-2.5 rounded-xl text-sm sm:text-base font-black transition active:scale-95 cursor-pointer border-2 bg-stone-200 hover:bg-stone-300 text-[#000000] border-stone-300 flex items-center justify-center gap-1 touch-manipulation"
+                >
+                  <Delete className="w-5 h-5" />
+                  <span>Borrar</span>
+                </button>
               </div>
 
-              {/* Auto-print 80mm Checkbox */}
-              <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer pt-0.5">
+              {/* Accessible Auto-print Checkbox */}
+              <label className="flex items-center gap-2.5 text-sm font-bold text-stone-800 cursor-pointer py-1">
                 <input
                   type="checkbox"
                   checked={autoPrint80mm}
                   onChange={(e) => setAutoPrint80mm(e.target.checked)}
-                  className="rounded border-stone-300 text-[#5C1125] focus:ring-[#5C1125]"
+                  className="w-5 h-5 rounded border-stone-400 text-[#5C1125] focus:ring-[#5C1125] cursor-pointer"
                 />
-                <span>Imprimir ticket térmico de 80mm automáticamente</span>
+                <span>Imprimir ticket automáticamente al cobrar</span>
               </label>
 
-              {/* Primary Checkout CTA */}
+              {/* Giant Primary Checkout CTA */}
               <button
                 type="button"
                 onClick={handleCheckout}
                 disabled={cart.length === 0 || isCheckingOut}
-                className="w-full py-3 lg:py-2.5 px-4 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] disabled:bg-stone-300 disabled:text-stone-500 text-white font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-md transition active:scale-[0.99] cursor-pointer disabled:cursor-not-allowed tabular-nums touch-manipulation"
+                className={`w-full min-h-[58px] py-3.5 px-5 rounded-2xl disabled:bg-stone-300 disabled:text-stone-500 text-white font-black text-base sm:text-lg tracking-wide flex items-center justify-center gap-2.5 shadow-lg transition active:scale-[0.99] cursor-pointer disabled:cursor-not-allowed tabular-nums touch-manipulation ${
+                  paymentMethod === 'credito'
+                    ? 'bg-[#5C1125] hover:bg-[#3f0918]'
+                    : 'bg-[#535B28] hover:bg-[#3f461d]'
+                }`}
               >
-                <Printer className="w-4 h-4 text-[#C3A25D]" />
+                <CheckCircle2 className="w-6 h-6 text-[#C3A25D] shrink-0" />
                 <span>
                   {isCheckingOut
-                    ? 'GUARDANDO TICKET...'
-                    : `COBRAR / GENERAR TICKET (${fmtMoney(ticketTotal)})`}
+                    ? 'GUARDANDO VENTA...'
+                    : paymentMethod === 'credito'
+                    ? `GUARDAR A CRÉDITO (${fmtMoney(ticketTotal)})`
+                    : `COBRAR ${fmtMoney(ticketTotal)}`}
                 </span>
               </button>
             </div>
@@ -1769,16 +1975,17 @@ export const PosView: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-extrabold text-stone-700 mb-1">
+                    <label className="block text-sm font-extrabold text-stone-800 mb-1.5">
                       Cantidad (paquetes)
                     </label>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => setOptQty((q) => Math.max(1, q - 1))}
-                        className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 flex items-center justify-center font-black cursor-pointer"
+                        aria-label="Restar 1 paquete"
+                        className="min-w-[46px] min-h-[46px] rounded-xl bg-stone-200 hover:bg-stone-300 flex items-center justify-center font-black cursor-pointer"
                       >
-                        <Minus className="w-4 h-4" />
+                        <Minus className="w-5 h-5" />
                       </button>
                       <input
                         type="number"
@@ -1787,21 +1994,22 @@ export const PosView: React.FC = () => {
                         onChange={(e) =>
                           setOptQty(Math.max(1, parseInt(e.target.value, 10) || 1))
                         }
-                        className="w-full h-9 text-center rounded-xl border border-stone-300 font-black tabular-nums text-sm"
+                        className="w-full h-[46px] text-center rounded-xl border-2 border-stone-300 font-black tabular-nums text-lg"
                       />
                       <button
                         type="button"
                         onClick={() => setOptQty((q) => q + 1)}
-                        className="w-9 h-9 rounded-xl bg-[#5C1125] text-white flex items-center justify-center font-black cursor-pointer"
+                        aria-label="Sumar 1 paquete"
+                        className="min-w-[46px] min-h-[46px] rounded-xl bg-[#5C1125] text-white flex items-center justify-center font-black cursor-pointer"
                       >
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-5 h-5" />
                       </button>
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-extrabold text-stone-700 mb-1">
-                      Precio Unitario (MXN)
+                    <label className="block text-sm font-extrabold text-stone-800 mb-1.5">
+                      Precio por paquete ($)
                     </label>
                     <input
                       type="text"
@@ -1810,7 +2018,7 @@ export const PosView: React.FC = () => {
                       onChange={(e) =>
                         setOptUnitPrice(e.target.value.replace(/[^0-9.]/g, ''))
                       }
-                      className="w-full h-9 px-3 rounded-xl border border-stone-300 font-black tabular-nums text-sm text-[#000000]"
+                      className="w-full h-[46px] px-3 rounded-xl border-2 border-stone-300 font-black tabular-nums text-lg text-[#000000]"
                     />
                   </div>
                 </div>
@@ -1827,9 +2035,9 @@ export const PosView: React.FC = () => {
                     );
                     setOptionsProduct(null);
                   }}
-                  className="w-full py-3 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white font-black text-sm transition cursor-pointer tabular-nums"
+                  className="w-full min-h-[54px] py-3.5 rounded-xl bg-[#535B28] hover:bg-[#3f461d] text-white font-black text-base transition cursor-pointer tabular-nums"
                 >
-                  Agregar {optQty} paq al Ticket (
+                  Agregar {optQty} paquete(s) a la Cuenta (
                   {fmtMoney((parseFloat(optUnitPrice) || 0) * optQty)})
                 </button>
               </div>
@@ -1938,62 +2146,71 @@ export const PosView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 2: POST-SALE RECEIPT CONFIRMATION */}
+      {/* MODAL 2: POST-SALE RECEIPT CONFIRMATION (HIGH-VISIBILITY FOR SENIORS) */}
       {lastSale && (
-        <div className="pos-hide-on-print fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-2xl border border-[#C3A25D]/60 shadow-2xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden">
-            <div className="shrink-0 p-5 bg-[#535B28] text-white text-center space-y-1">
-              <CheckCircle2 className="w-10 h-10 text-[#C3A25D] mx-auto" />
-              <h3 className="text-lg font-black">Venta Registrada</h3>
-              <p className="text-xs text-[#edf1df] font-semibold">
-                Folio {lastSale.note.folio} &bull; Inventario actualizado automáticamente
+        <div className="pos-hide-on-print fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-3xl border-2 border-[#C3A25D] shadow-2xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="shrink-0 p-6 bg-[#535B28] text-white text-center space-y-1.5">
+              <CheckCircle2 className="w-14 h-14 text-[#C3A25D] mx-auto" />
+              <h3 className="text-2xl font-black tracking-tight">¡Venta Guardada!</h3>
+              <p className="text-sm text-[#edf1df] font-bold">
+                Folio {lastSale.note.folio}
               </p>
             </div>
 
-            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
-              <div className="rounded-xl bg-[#FAF8F5] border border-stone-200 p-3.5 space-y-1.5 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-stone-500 font-semibold">Cliente:</span>
-                  <span className="font-extrabold text-[#000000]">
+            <div className="p-5 space-y-4 overflow-y-auto">
+              {/* Oversized Change Highlight for Cash Sales */}
+              {lastSale.note.paymentMethod === 'contado' && (
+                <div className="rounded-2xl bg-[#f7f8f2] border-2 border-[#535B28] p-4 text-center space-y-1">
+                  <span className="block text-xs sm:text-sm font-black uppercase tracking-wide text-[#535B28]">
+                    CAMBIO A ENTREGAR AL CLIENTE
+                  </span>
+                  <span className="block text-4xl font-black text-[#535B28] tabular-nums">
+                    {fmtMoney(lastSale.changeDue)}
+                  </span>
+                  <span className="block text-sm font-bold text-stone-700 tabular-nums">
+                    Recibió: {fmtMoney(lastSale.cashReceived)}
+                  </span>
+                </div>
+              )}
+
+              <div className="rounded-2xl bg-[#FAF8F5] border-2 border-stone-200 p-4 space-y-2 text-sm sm:text-base">
+                <div className="flex justify-between gap-2">
+                  <span className="text-stone-600 font-bold">Cliente:</span>
+                  <span className="font-black text-[#000000] text-right">
                     {lastSale.note.clientName}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-stone-500 font-semibold">Paquetes:</span>
-                  <span className="font-extrabold tabular-nums">
+                <div className="flex justify-between gap-2">
+                  <span className="text-stone-600 font-bold">Paquetes:</span>
+                  <span className="font-black tabular-nums">
                     {lastSale.note.totalPackages}
                   </span>
                 </div>
-                <div className="flex justify-between text-sm pt-1 border-t border-stone-200">
-                  <span className="font-black text-[#5C1125]">TOTAL COBRADO:</span>
+                <div className="flex justify-between text-lg pt-2 border-t border-stone-300">
+                  <span className="font-black text-[#5C1125]">TOTAL:</span>
                   <span className="font-black text-[#5C1125] tabular-nums">
-                    {fmtMoney(lastSale.note.totalAmount)} MXN
+                    {fmtMoney(lastSale.note.totalAmount)}
                   </span>
                 </div>
-                {lastSale.note.paymentMethod === 'contado' && (
-                  <div className="flex justify-between text-xs pt-1 text-[#535B28] font-bold">
-                    <span>Recibido: {fmtMoney(lastSale.cashReceived)}</span>
-                    <span>Cambio: {fmtMoney(lastSale.changeDue)}</span>
-                  </div>
-                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => triggerThermalPrint('ticket', lastSale)}
-                  className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs font-extrabold transition cursor-pointer"
+                  className="min-h-[52px] flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-sm font-black transition cursor-pointer"
                 >
-                  <Printer className="w-4 h-4 text-[#C3A25D]" />
-                  <span>Imprimir 80mm</span>
+                  <Printer className="w-5 h-5 text-[#C3A25D]" />
+                  <span>Imprimir Ticket</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleCopyWhatsapp(lastSale)}
-                  className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#535B28] hover:bg-[#3b411c] text-white text-xs font-extrabold transition cursor-pointer"
+                  className="min-h-[52px] flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#FAF8F5] hover:bg-[#f8f2e2] text-[#000000] border-2 border-[#C3A25D] text-sm font-black transition cursor-pointer"
                 >
-                  <Copy className="w-4 h-4 text-[#C3A25D]" />
-                  <span>{copiedWa ? '¡Copiado!' : 'Resumen WhatsApp'}</span>
+                  <Copy className="w-5 h-5 text-[#535B28]" />
+                  <span>{copiedWa ? '¡Copiado!' : 'WhatsApp'}</span>
                 </button>
               </div>
 
@@ -2003,9 +2220,9 @@ export const PosView: React.FC = () => {
                   setLastSale(null);
                   setMobilePanel('catalog');
                 }}
-                className="w-full py-2.5 rounded-xl bg-[#f8f2e2] hover:bg-[#efe1c2] text-[#000000] border border-[#C3A25D] text-xs font-black transition cursor-pointer"
+                className="w-full min-h-[58px] py-3.5 rounded-2xl bg-[#535B28] hover:bg-[#3f461d] text-white text-lg font-black shadow-md transition cursor-pointer"
               >
-                Nueva Venta
+                Empezar Nueva Venta
               </button>
             </div>
           </div>
@@ -2287,7 +2504,7 @@ export const PosView: React.FC = () => {
                       paymentMethod: abonoMethod,
                       amount: amt,
                       reference: abonoRef.trim() || 'Cobrado en Caja POS',
-                      notes: `Registrado desde POS por ${currentUser?.fullName || 'Caja'}`,
+                      notes: `Registrado desde POS por ${operatorDisplayName}`,
                     });
                     setIsSavingAbono(false);
                     if (!res.ok || !res.entry) {
@@ -2582,7 +2799,7 @@ export const PosView: React.FC = () => {
               </div>
             </div>
             <div className="text-center mt-2">
-              GENERADO POR: {currentUser?.fullName || 'CAJA'}
+              GENERADO POR: {operatorDisplayName}
             </div>
           </div>
         )}

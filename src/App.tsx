@@ -49,12 +49,17 @@ const MainAppLayout: React.FC = () => {
   } = useGreenhouse();
   const activeRoleConfig = ROLES.find((r) => r.id === activeRole);
 
-  // 1. Require authenticated user via LoginView
+  // 1. Direct passwordless access for dedicated POS tablets (/pos)
+  if (isPosPortal && !currentUser) {
+    return <PosView />;
+  }
+
+  // 1b. Require authenticated user via LoginView for main system (/)
   if (!currentUser) {
     return <LoginView />;
   }
 
-  // 1b. Dedicated POS Portal (/pos) guard when a non-POS session is already signed in
+  // 1c. Dedicated POS Portal (/pos) guard if a non-POS session is currently signed in on this browser
   if (isPosPortal && !hasFullAccess(currentUser) && !canAccessModule('pos_caja')) {
     return (
       <div className="min-h-screen w-full bg-[#FAF8F5] flex flex-col items-center justify-center p-4 sm:p-6">
@@ -70,31 +75,31 @@ const MainAppLayout: React.FC = () => {
               }}
             />
             <div>
-              <span className="inline-block px-2.5 py-1 rounded-md bg-[#fbf2f4] border border-[#ebccd4] text-[10px] font-black uppercase tracking-widest text-[#5C1125]">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#5C1125]">
                 Portal Exclusivo · Punto de Venta (POS)
-              </span>
-              <h2 className="mt-3 text-lg font-extrabold text-[#000000]">
-                Esta sesión no tiene acceso al POS
+              </p>
+              <h2 className="mt-2 text-lg font-extrabold text-[#000000]">
+                Hay otra sesión abierta en este dispositivo
               </h2>
-              <p className="mt-1.5 text-xs text-stone-600 leading-relaxed">
-                Sesión activa: <strong className="text-[#000000]">{currentUser.fullName}</strong> (@{currentUser.username}).
-                Para entrar al Punto de Venta inicia sesión con una cuenta de <strong className="text-[#5C1125]">Rol POS</strong> o <strong className="text-[#5C1125]">Administrador</strong>.
+              <p className="mt-1.5 text-sm text-stone-600 leading-relaxed">
+                Sesión actual: <strong className="text-[#000000]">{currentUser.fullName}</strong>.
+                Toca el botón de abajo para cerrar esa sesión y entrar directo al Punto de Venta sin contraseña.
               </p>
             </div>
             <div className="flex flex-col gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={logout}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer border border-[#C3A25D]/40"
+                className="w-full min-h-[50px] py-3 px-4 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-base font-bold shadow-xs transition cursor-pointer border border-[#C3A25D]/40"
               >
-                Cambiar de cuenta (Ingresar con Rol POS)
+                Entrar directo a Caja POS
               </button>
               <button
                 type="button"
                 onClick={() => switchPortal('main')}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#FAF8F5] hover:bg-stone-100 text-[#000000] text-xs sm:text-sm font-bold border border-stone-300 transition cursor-pointer"
+                className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-[#FAF8F5] hover:bg-stone-100 text-[#000000] text-sm font-bold border border-stone-300 transition cursor-pointer"
               >
-                Ir a mi panel principal
+                Volver a mi panel principal
               </button>
             </div>
           </div>

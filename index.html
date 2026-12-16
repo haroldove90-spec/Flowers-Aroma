@@ -2,14 +2,14 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Aroma Flower - Sistema de Gestión de Invernadero</title>
     <meta name="description" content="Sistema integral de gestión de invernadero florícola Aroma Flower: producción, sanidad vegetal, riego, cosecha, ventas y finanzas." />
     <meta name="theme-color" content="#5C1125" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Aroma Flower" />
+    <meta id="apple-title-meta" name="apple-mobile-web-app-title" content="Aroma Flower" />
     <link rel="apple-touch-icon" href="/aromaflowericono.png" />
     <link rel="icon" type="image/png" href="/aromaflowericono.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
@@ -18,7 +18,23 @@
     <meta property="og:image" content="https://daloocomercializadora.com.mx/aromaflowerlogo.png" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link id="app-manifest-link" rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      (function () {
+        try {
+          var p = window.location.pathname || '';
+          var s = window.location.search || '';
+          var isPos = /^\/+pos(\/|$)/i.test(p) || /[?&]portal=pos(&|$)/i.test(s);
+          if (isPos) {
+            var m = document.getElementById('app-manifest-link');
+            if (m) m.setAttribute('href', '/pos-manifest.webmanifest');
+            var t = document.getElementById('apple-title-meta');
+            if (t) t.setAttribute('content', 'Aroma POS');
+            document.title = 'Aroma Flower POS - Punto de Venta';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

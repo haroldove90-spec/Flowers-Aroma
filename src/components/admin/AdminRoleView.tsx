@@ -362,14 +362,14 @@ export const AdminRoleView: React.FC = () => {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm sm:text-base font-extrabold text-[#000000]">
-                Enlace Independiente para Rol POS (Punto de Venta)
+                Enlace Directo para Tablets de Caja POS (Sin Contraseña)
               </h2>
               <span className="px-2 py-0.5 rounded-md bg-[#fbf2f4] border border-[#ebccd4] text-[10px] font-black text-[#5C1125] uppercase">
                 Acceso Directo /pos
               </span>
             </div>
             <p className="text-xs text-stone-500 mt-0.5">
-              Comparte este enlace exclusivo con tus cajeros o clientes de punto de venta para que ingresen directo a la pantalla de caja.
+              Abre este enlace en las tablets de Punto de Venta e instálalo como app: entra directo a cobrar sin pedir usuario ni contraseña y con botones grandes para adultos mayores.
             </p>
             <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-stone-200 text-xs font-mono font-semibold text-[#5C1125] max-w-full overflow-x-auto">
               <Link2 className="w-3.5 h-3.5 shrink-0 text-[#8a6d2b]" />

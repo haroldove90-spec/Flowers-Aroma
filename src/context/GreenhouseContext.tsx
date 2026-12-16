@@ -674,6 +674,14 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     document.title = isPosPortal
       ? 'Aroma Flower POS - Punto de Venta'
       : 'Aroma Flower - Sistema de Gestión de Invernadero';
+    const manifestEl = document.getElementById('app-manifest-link') as HTMLLinkElement | null;
+    if (manifestEl) {
+      manifestEl.href = isPosPortal ? '/pos-manifest.webmanifest' : '/manifest.webmanifest';
+    }
+    const appleTitleEl = document.getElementById('apple-title-meta') as HTMLMetaElement | null;
+    if (appleTitleEl) {
+      appleTitleEl.content = isPosPortal ? 'Aroma POS' : 'Aroma Flower';
+    }
   }, [isPosPortal]);
 
   const switchPortal = (mode: 'pos' | 'main') => {
