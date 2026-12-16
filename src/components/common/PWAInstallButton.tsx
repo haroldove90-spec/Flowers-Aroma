@@ -102,7 +102,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean; posMode?: boolean }
         }
         className={
           posMode
-            ? 'min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#f8f2e2] text-[#5C1125] font-extrabold text-sm border-2 border-[#C3A25D] shadow-2xs active:scale-95 transition-all cursor-pointer whitespace-nowrap shrink-0 touch-manipulation'
+            ? 'min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#f8f2e2] text-[#5C1125] font-extrabold text-sm border border-[#C3A25D] shadow-2xs active:scale-95 transition-all cursor-pointer whitespace-nowrap shrink-0 touch-manipulation'
             : `flex items-center gap-1.5 rounded-lg bg-[#5C1125] text-white font-medium shadow-sm hover:bg-[#430c1b] active:scale-95 transition-all border border-[#C3A25D]/40 cursor-pointer ${
                 compact ? 'px-2 py-1.5 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
               }`
@@ -111,11 +111,11 @@ export const PWAInstallButton: React.FC<{ compact?: boolean; posMode?: boolean }
         <Download
           className={
             posMode
-              ? 'w-5 h-5 text-[#5C1125] shrink-0'
+              ? 'w-4 h-4 text-[#5C1125] shrink-0'
               : 'w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C3A25D] shrink-0'
           }
         />
-        <span>{posMode ? 'Instalar en Tablet' : 'Instalar App'}</span>
+        <span>Instalar App</span>
       </button>
 
       {/* iOS Instructions Modal */}
