@@ -1,0 +1,32 @@
+{
+  "id": "/pos-2",
+  "name": "Aroma Flower POS 2 · Mercado Puebla",
+  "short_name": "POS 2 Puebla",
+  "description": "Punto de Venta POS 2 (Mercado Puebla) — Aroma Flower.",
+  "start_url": "/pos-2",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#5C1125",
+  "background_color": "#5C1125",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/aromaflowericono.png",
+      "sizes": "534x535",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

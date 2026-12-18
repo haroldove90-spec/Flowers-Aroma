@@ -97,10 +97,19 @@ import {
   normalizeMonthlyBudgetConfig,
 } from '../data/pantryDefaultMenus';
 import {
+  getPosPortalInstanceFromUrl,
   isPosPortalPath,
   normalizePosUrlIfNeeded,
   navigateToPortal,
+  PortalMode,
+  PosPortalInstance,
+  POS_INSTANCE_CONFIG,
 } from '../utils/posPortal';
+import {
+  convertDoseToStoredUnit,
+  normalizeFoliarUnit,
+  round4,
+} from '../utils/foliarCalculations';
 import {
   computeBitacoraCutTotals,
   getIsoWeekKey,
@@ -269,7 +278,8 @@ interface GreenhouseContextType {
   activeView: string;
   setActiveView: (view: string) => void;
   isPosPortal: boolean;
-  switchPortal: (mode: 'pos' | 'main') => void;
+  posPortalInstance: PosPortalInstance | null;
+  switchPortal: (mode: PortalMode) => void;
 
   // Data Collections
   modules: GreenhouseModule[];
@@ -643,8 +653,11 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const currentUser = appUsers.find((u) => u.id === currentUserId && u.active !== false) || null;
 
-  // Dedicated POS Portal (/pos) mode detection & URL sync
-  const [isPosPortal, setIsPosPortal] = useState<boolean>(() => isPosPortalPath());
+  // Dedicated POS Portal (/pos, /pos-1, /pos-2) mode detection & URL sync
+  const [posPortalInstance, setPosPortalInstance] = useState<PosPortalInstance | null>(() =>
+    getPosPortalInstanceFromUrl()
+  );
+  const isPosPortal = posPortalInstance !== null;
   const posPortalSyncedUserRef = useRef<string | null>(null);
 
   // Active Role and View
@@ -659,9 +672,9 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     normalizePosUrlIfNeeded();
     const handlePopState = () => {
       normalizePosUrlIfNeeded();
-      const nextIsPos = isPosPortalPath();
-      setIsPosPortal(nextIsPos);
-      if (!nextIsPos) {
+      const nextInstance = getPosPortalInstanceFromUrl();
+      setPosPortalInstance(nextInstance);
+      if (!nextInstance) {
         posPortalSyncedUserRef.current = null;
       }
     };
@@ -671,26 +684,33 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.title = isPosPortal
-      ? 'Aroma Flower POS - Punto de Venta'
-      : 'Aroma Flower - Sistema de Gestión de Invernadero';
     const manifestEl = document.getElementById('app-manifest-link') as HTMLLinkElement | null;
-    if (manifestEl) {
-      manifestEl.href = isPosPortal ? '/pos-manifest.webmanifest' : '/manifest.webmanifest';
-    }
     const appleTitleEl = document.getElementById('apple-title-meta') as HTMLMetaElement | null;
-    if (appleTitleEl) {
-      appleTitleEl.content = isPosPortal ? 'Aroma POS' : 'Aroma Flower';
-    }
-  }, [isPosPortal]);
 
-  const switchPortal = (mode: 'pos' | 'main') => {
-    if (mode === 'pos') {
+    if (posPortalInstance === 'pos-1' || posPortalInstance === 'pos-2') {
+      const cfg = POS_INSTANCE_CONFIG[posPortalInstance];
+      document.title = `Aroma Flower ${cfg.label}`;
+      if (manifestEl) manifestEl.href = `/${posPortalInstance}-manifest.webmanifest`;
+      if (appleTitleEl) appleTitleEl.content = cfg.shortLabel;
+    } else if (posPortalInstance === 'pos') {
+      document.title = 'Aroma Flower POS - Punto de Venta';
+      if (manifestEl) manifestEl.href = '/pos-manifest.webmanifest';
+      if (appleTitleEl) appleTitleEl.content = 'Aroma POS';
+    } else {
+      document.title = 'Aroma Flower - Sistema de Gestión de Invernadero';
+      if (manifestEl) manifestEl.href = '/manifest.webmanifest';
+      if (appleTitleEl) appleTitleEl.content = 'Aroma Flower';
+    }
+  }, [posPortalInstance]);
+
+  const switchPortal = (mode: PortalMode) => {
+    const targetIsPos = mode !== 'main';
+    if (targetIsPos) {
       posPortalSyncedUserRef.current = null;
     }
     navigateToPortal(mode);
-    setIsPosPortal(mode === 'pos');
-    if (mode === 'pos' && currentUser) {
+    setPosPortalInstance(mode === 'main' ? null : mode);
+    if (targetIsPos && currentUser) {
       const canUsePos =
         hasFullAccess(currentUser) ||
         getAllowedModulesForUser(currentUser).includes('pos_caja');
@@ -787,16 +807,50 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => loadInitial('audit_logs'));
   const [aromaSheets, setAromaSheets] = useState<AromaFlowerSheetEntry[]>(() => loadInitial('aroma_sheets'));
 
-  // Normalizer to fix spelling BOUEVARD -> BOULEVARD without resurrecting deleted products
+  // Normalizer to fix spelling BOUEVARD -> BOULEVARD and guarantee ESTÁNDAR & MOLOTE exist when catalog is active
   const normalizeAromaProducts = (items: AromaProduct[]): AromaProduct[] => {
-    return items
-      .map((p) => {
-        if (p.id === 'prod-bouevard' || p.name.trim().toUpperCase() === 'BOUEVARD') {
-          return { ...p, name: 'BOULEVARD' };
-        }
-        return p;
-      })
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const normalized = items.map((p) => {
+      if (p.id === 'prod-bouevard' || p.name.trim().toUpperCase() === 'BOUEVARD') {
+        return { ...p, name: 'BOULEVARD' };
+      }
+      return p;
+    });
+
+    if (normalized.length > 0) {
+      const hasName = (target: string) =>
+        normalized.some(
+          (p) =>
+            p.name
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .trim()
+              .toUpperCase() === target
+        );
+      let nextOrder =
+        normalized.reduce((max, p) => Math.max(max, Number(p.sortOrder || 0)), 0) + 1;
+      if (!hasName('ESTANDAR')) {
+        normalized.push({
+          id: 'prod-estandar',
+          name: 'ESTÁNDAR',
+          captureMode: 'direct_total',
+          sortOrder: nextOrder++,
+          active: true,
+          createdAt: '2026-11-09 08:00',
+        });
+      }
+      if (!hasName('MOLOTE')) {
+        normalized.push({
+          id: 'prod-molote',
+          name: 'MOLOTE',
+          captureMode: 'direct_total',
+          sortOrder: nextOrder++,
+          active: true,
+          createdAt: '2026-11-09 08:00',
+        });
+      }
+    }
+
+    return normalized.sort((a, b) => a.sortOrder - b.sortOrder);
   };
 
   // Catalog of Products (respects empty array if Admin deletes all products; Supabase is source of truth)
@@ -858,6 +912,8 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Clientes Comerciales y Cuentas por Cobrar (sin recargar muestra en navegador)
   const [salesClients, setSalesClients] = useState<SalesClient[]>(() => loadInitial('sales_clients'));
+  const salesClientsRef = useRef<SalesClient[]>(salesClients);
+  salesClientsRef.current = salesClients;
 
   // Cargas de Camioneta y Gastos de Viaje (Prorrateo)
   const [truckLoads, setTruckLoads] = useState<TruckLoad[]>(() => loadInitial('truck_loads'));
@@ -874,6 +930,8 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Catálogo de Insumos por Área (sin recargar muestra en navegador)
   const [supplyItems, setSupplyItems] = useState<SupplyItem[]>(() => loadInitial('supply_items'));
+  const supplyItemsRef = useRef<SupplyItem[]>(supplyItems);
+  supplyItemsRef.current = supplyItems;
 
   // Compras de Insumos
   const [supplyPurchases, setSupplyPurchases] = useState<SupplyPurchase[]>(() =>
@@ -2907,6 +2965,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (info.roleId === 'admin') return 'admin';
     if (info.roleId === 'pos') return 'pos';
     if (info.roleId === 'bitacora') return 'bitacora';
+    if (info.roleId === 'insumos') return 'insumos';
     if (info.roleId === 'ventas') return 'ventas';
     const allowed = getAllowedModulesForUser(user);
     if (allowed.includes('pos_caja') && allowed[0] === 'pos_caja') {
@@ -2914,6 +2973,9 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     if (allowed.includes('bitacora') && !allowed.includes('ventas_operacion')) {
       return 'bitacora';
+    }
+    if (allowed.includes('admin_insumos') && !allowed.includes('ventas_operacion')) {
+      return 'insumos';
     }
     return 'ventas';
   };
@@ -2923,7 +2985,13 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const cfg = ROLES.find((r) => r.id === role);
     if (!cfg || cfg.enabled === false) return false;
     if (hasFullAccess(currentUser)) {
-      return role === 'admin' || role === 'ventas' || role === 'pos' || role === 'bitacora';
+      return (
+        role === 'admin' ||
+        role === 'ventas' ||
+        role === 'pos' ||
+        role === 'bitacora' ||
+        role === 'insumos'
+      );
     }
     return role === resolveUserWorkspaceRole(currentUser);
   };
@@ -3286,9 +3354,14 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       updatedAt: now,
     };
 
+    const nextClientsImmediate = salesClientsRef.current.some((c) => c.id === entry.id)
+      ? salesClientsRef.current.map((c) => (c.id === entry.id ? entry : c))
+      : [...salesClientsRef.current, entry];
+    salesClientsRef.current = nextClientsImmediate;
     setSalesClients((prev) => {
       const exists = prev.some((c) => c.id === entry.id);
       const updated = exists ? prev.map((c) => (c.id === entry.id ? entry : c)) : [...prev, entry];
+      salesClientsRef.current = updated;
       saveState('sales_clients', updated);
       return updated;
     });
@@ -3298,6 +3371,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const synced = mapSalesClientFromDb(cloudRes.savedRow);
       setSalesClients((prev) => {
         const updated = prev.map((c) => (c.id === entry.id ? synced : c));
+        salesClientsRef.current = updated;
         saveState('sales_clients', updated);
         return updated;
       });
@@ -3321,9 +3395,13 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const syncClientBalance = async (
     clientId: string,
     nextNotes: RemissionNote[],
-    nextPayments: ClientPayment[]
+    nextPayments: ClientPayment[],
+    fallbackClient?: SalesClient
   ) => {
-    const client = salesClients.find((c) => c.id === clientId);
+    const client =
+      salesClientsRef.current.find((c) => c.id === clientId) ||
+      salesClients.find((c) => c.id === clientId) ||
+      fallbackClient;
     if (!client) return;
     const totalCreditCharges = nextNotes
       .filter((n) => n.clientId === clientId)
@@ -3347,7 +3425,11 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       updatedAt: new Date().toISOString(),
     };
     setSalesClients((prev) => {
-      const updated = prev.map((c) => (c.id === clientId ? updatedClient : c));
+      const exists = prev.some((c) => c.id === clientId);
+      const updated = exists
+        ? prev.map((c) => (c.id === clientId ? updatedClient : c))
+        : [updatedClient, ...prev];
+      salesClientsRef.current = updated;
       saveState('sales_clients', updated);
       return updated;
     });
@@ -3462,24 +3544,37 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     saveState('remission_notes', nextNotes);
 
     const cloudRes = await pushUpsertToSupabase('remission_notes', mapRemissionNoteToDb(entry));
+    let finalEntry = entry;
+    let finalNotes = nextNotes;
     if (cloudRes.ok && cloudRes.savedRow) {
       const synced = mapRemissionNoteFromDb(cloudRes.savedRow);
+      // Preserve credit paymentStatus/balanceDue in case legacy cloud DB lacks columns or defaults payment_status='pagado'
+      finalEntry =
+        entry.paymentMethod === 'credito' && entry.balanceDue > 0.01 && synced.balanceDue <= 0.01
+          ? {
+              ...synced,
+              paidAmount: entry.paidAmount,
+              balanceDue: entry.balanceDue,
+              paymentStatus: entry.paymentStatus,
+            }
+          : synced;
+      finalNotes = nextNotes.map((n) => (n.id === entry.id ? finalEntry : n));
       setRemissionNotes((prev) => {
-        const updated = prev.map((n) => (n.id === entry.id ? synced : n));
+        const updated = prev.map((n) => (n.id === entry.id ? finalEntry : n));
         saveState('remission_notes', updated);
         return updated;
       });
     }
 
-    if (entry.clientId) {
-      await syncClientBalance(entry.clientId, nextNotes, clientPayments);
+    if (finalEntry.clientId) {
+      await syncClientBalance(finalEntry.clientId, finalNotes, clientPayments);
     }
-    if (prevItem?.clientId && prevItem.clientId !== entry.clientId) {
-      await syncClientBalance(prevItem.clientId, nextNotes, clientPayments);
+    if (prevItem?.clientId && prevItem.clientId !== finalEntry.clientId) {
+      await syncClientBalance(prevItem.clientId, finalNotes, clientPayments);
     }
 
-    addAuditLog('Nota de Remisión', `${entry.folio} (${entry.clientName} - $${entry.totalAmount.toLocaleString('es-MX')})`);
-    return { entry, cloudSynced: cloudRes.ok, cloudError: cloudRes.error };
+    addAuditLog('Nota de Remisión', `${finalEntry.folio} (${finalEntry.clientName} - $${finalEntry.totalAmount.toLocaleString('es-MX')})`);
+    return { entry: finalEntry, cloudSynced: cloudRes.ok, cloudError: cloudRes.error };
   };
 
   const deleteRemissionNote = async (id: string): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
@@ -4102,6 +4197,88 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   // ==================== APLICACIONES FOLIARES (APLICACIÓN GENERAL + PARCHONEO) ====================
+  // Descuento / devolución automática de stock en Catálogo de Agroquímicos e Insumos
+  const applyAgrochemicalStockDeltas = async (
+    usages: Array<{ productId?: string; productName?: string; dose: number; unit: string }>,
+    direction: -1 | 1
+  ) => {
+    if (!usages || usages.length === 0) return;
+    const currentItems = supplyItemsRef.current;
+    if (currentItems.length === 0) return;
+
+    const normName = (raw?: string) =>
+      (raw || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+
+    const deltaBySupplyId = new Map<string, number>();
+
+    for (const u of usages) {
+      const qty = Math.max(0, Number(u.dose || 0));
+      if (qty <= 0) continue;
+      const target =
+        currentItems.find((s) => u.productId && s.id === u.productId) ||
+        currentItems.find((s) => normName(s.name) === normName(u.productName));
+      if (!target) continue;
+
+      const doseUnit = normalizeFoliarUnit(u.unit);
+      const storedUnit = normalizeFoliarUnit(target.unit);
+      const converted = convertDoseToStoredUnit(qty, doseUnit, storedUnit);
+      if (converted <= 0) continue;
+
+      const prevDelta = deltaBySupplyId.get(target.id) || 0;
+      deltaBySupplyId.set(target.id, prevDelta + direction * converted);
+    }
+
+    if (deltaBySupplyId.size === 0) return;
+
+    const updatedSupplyItems: SupplyItem[] = [];
+    const nowIso = new Date().toISOString();
+
+    setSupplyItems((prev) => {
+      const next = prev.map((item) => {
+        const delta = deltaBySupplyId.get(item.id);
+        if (!delta) return item;
+        const nextStock = Math.max(0, round4(Number(item.stock || 0) + delta));
+        const updatedItem: SupplyItem = {
+          ...item,
+          stock: nextStock,
+          updatedAt: nowIso,
+        };
+        updatedSupplyItems.push(updatedItem);
+        return updatedItem;
+      });
+      supplyItemsRef.current = next;
+      saveState('supply_items', next);
+      return next;
+    });
+
+    for (const item of updatedSupplyItems) {
+      await pushUpsertToSupabase('supply_items', mapSupplyItemToDb(item));
+    }
+  };
+
+  const extractFoliarGeneralUsages = (app?: FoliarGeneralApplication) => {
+    if (!app || !Array.isArray(app.units)) return [];
+    const list: Array<{ productId?: string; productName?: string; dose: number; unit: string }> = [];
+    for (const u of app.units) {
+      for (const row of u.rows || []) {
+        if (Number(row.dose || 0) > 0) {
+          list.push({
+            productId: row.productId,
+            productName: row.productName,
+            dose: Number(row.dose || 0),
+            unit: row.unit || 'ml',
+          });
+        }
+      }
+    }
+    return list;
+  };
+
   const saveFoliarGeneralApplication = async (
     input: Omit<FoliarGeneralApplication, 'id' | 'createdAt' | 'updatedAt'>,
     existingId?: string
@@ -4138,6 +4315,12 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return updated;
     });
 
+    // Restore previous dosages if editing, then deduct new dosages from agrochemical stock
+    if (existing) {
+      await applyAgrochemicalStockDeltas(extractFoliarGeneralUsages(existing), 1);
+    }
+    await applyAgrochemicalStockDeltas(extractFoliarGeneralUsages(entry), -1);
+
     const cloudRes = await pushUpsertToSupabase(
       'foliar_general_applications',
       mapFoliarGeneralToDb(entry)
@@ -4152,7 +4335,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     addAuditLog(
       'Aplicaciones Foliares',
-      `Aplicación General ${entry.applicationDate} • ${entry.totalWaterLiters} L • $${entry.grandTotalCost.toFixed(2)}`
+      `Aplicación General ${entry.applicationDate} • ${entry.totalWaterLiters} L • $${entry.grandTotalCost.toFixed(2)} (stock descontado)`
     );
     return { ok: true, entry, cloudSynced: cloudRes.ok, cloudError: cloudRes.error };
   };
@@ -4160,11 +4343,15 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const deleteFoliarGeneralApplication = async (
     id: string
   ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    const existing = foliarGeneralApplications.find((f) => f.id === id);
     setFoliarGeneralApplications((prev) => {
       const updated = prev.filter((f) => f.id !== id);
       saveState('foliar_general_applications', updated);
       return updated;
     });
+    if (existing) {
+      await applyAgrochemicalStockDeltas(extractFoliarGeneralUsages(existing), 1);
+    }
     const res = await pushDeleteToSupabase('foliar_general_applications', id);
     addAuditLog('Aplicaciones Foliares', `Aplicación general eliminada (${id})`);
     return { ok: true, cloudSynced: res.ok };
@@ -4215,6 +4402,33 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return updated;
     });
 
+    if (existing && Number(existing.calculatedDose || 0) > 0) {
+      await applyAgrochemicalStockDeltas(
+        [
+          {
+            productId: existing.productId,
+            productName: existing.productName,
+            dose: Number(existing.calculatedDose || 0),
+            unit: existing.baseDoseUnit || 'ml',
+          },
+        ],
+        1
+      );
+    }
+    if (Number(entry.calculatedDose || 0) > 0) {
+      await applyAgrochemicalStockDeltas(
+        [
+          {
+            productId: entry.productId,
+            productName: entry.productName,
+            dose: Number(entry.calculatedDose || 0),
+            unit: entry.baseDoseUnit || 'ml',
+          },
+        ],
+        -1
+      );
+    }
+
     const cloudRes = await pushUpsertToSupabase(
       'foliar_parchoneos',
       mapFoliarParchoneoToDb(entry)
@@ -4229,7 +4443,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     addAuditLog(
       'Parchoneo Foliar',
-      `${entry.moduleName} (${entry.variety || 'General'}) • ${entry.productName} ${entry.calculatedDose} ${entry.baseDoseUnit} • $${entry.calculatedCost.toFixed(2)}`
+      `${entry.moduleName} (${entry.variety || 'General'}) • ${entry.productName} ${entry.calculatedDose} ${entry.baseDoseUnit} • $${entry.calculatedCost.toFixed(2)} (stock descontado)`
     );
     return { ok: true, entry, cloudSynced: cloudRes.ok, cloudError: cloudRes.error };
   };
@@ -4237,11 +4451,25 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const deleteFoliarParchoneo = async (
     id: string
   ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    const existing = foliarParchoneos.find((p) => p.id === id);
     setFoliarParchoneos((prev) => {
       const updated = prev.filter((p) => p.id !== id);
       saveState('foliar_parchoneos', updated);
       return updated;
     });
+    if (existing && Number(existing.calculatedDose || 0) > 0) {
+      await applyAgrochemicalStockDeltas(
+        [
+          {
+            productId: existing.productId,
+            productName: existing.productName,
+            dose: Number(existing.calculatedDose || 0),
+            unit: existing.baseDoseUnit || 'ml',
+          },
+        ],
+        1
+      );
+    }
     const res = await pushDeleteToSupabase('foliar_parchoneos', id);
     addAuditLog('Parchoneo Foliar', `Registro de parchoneo eliminado (${id})`);
     return { ok: true, cloudSynced: res.ok };
@@ -4285,6 +4513,27 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return updated;
     });
 
+    if (existing) {
+      await applyAgrochemicalStockDeltas(
+        (existing.rows || []).map((r) => ({
+          productId: r.productId,
+          productName: r.productName,
+          dose: Number(r.dose || 0),
+          unit: r.unit || 'ml',
+        })),
+        1
+      );
+    }
+    await applyAgrochemicalStockDeltas(
+      (entry.rows || []).map((r) => ({
+        productId: r.productId,
+        productName: r.productName,
+        dose: Number(r.dose || 0),
+        unit: r.unit || 'ml',
+      })),
+      -1
+    );
+
     const cloudRes = await pushUpsertToSupabase(
       'irrigation_applications',
       mapIrrigationApplicationToDb(entry)
@@ -4299,7 +4548,7 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     addAuditLog(
       'Aplicación de Riego',
-      `${entry.moduleName} • ${entry.applicationMethod.toUpperCase()} • ${entry.rows.length} prod. • $${entry.totalCost.toFixed(2)}`
+      `${entry.moduleName} • ${entry.applicationMethod.toUpperCase()} • ${entry.rows.length} prod. • $${entry.totalCost.toFixed(2)} (stock descontado)`
     );
     return { ok: true, entry, cloudSynced: cloudRes.ok, cloudError: cloudRes.error };
   };
@@ -4307,11 +4556,23 @@ export const GreenhouseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const deleteIrrigationApplication = async (
     id: string
   ): Promise<{ ok: boolean; cloudSynced?: boolean }> => {
+    const existing = irrigationApplications.find((a) => a.id === id);
     setIrrigationApplications((prev) => {
       const updated = prev.filter((a) => a.id !== id);
       saveState('irrigation_applications', updated);
       return updated;
     });
+    if (existing) {
+      await applyAgrochemicalStockDeltas(
+        (existing.rows || []).map((r) => ({
+          productId: r.productId,
+          productName: r.productName,
+          dose: Number(r.dose || 0),
+          unit: r.unit || 'ml',
+        })),
+        1
+      );
+    }
     const res = await pushDeleteToSupabase('irrigation_applications', id);
     addAuditLog('Aplicación de Riego', `Registro de riego eliminado (${id})`);
     return { ok: true, cloudSynced: res.ok };
@@ -6985,7 +7246,7 @@ COMMIT;
       if (data.movements) setMovements(data.movements);
       if (data.loans) setLoans(data.loans);
       if (data.aromaSheets) setAromaSheets(data.aromaSheets);
-      if (data.aromaProducts) setAromaProducts(data.aromaProducts);
+      if (data.aromaProducts) setAromaProducts(normalizeAromaProducts(data.aromaProducts));
       if (data.dailyProductions) setDailyProductions(data.dailyProductions);
       if (data.dailySales) setDailySales(data.dailySales);
       if (data.payrollEmployees) setPayrollEmployees(data.payrollEmployees);
@@ -7052,6 +7313,7 @@ COMMIT;
         activeView,
         setActiveView,
         isPosPortal,
+        posPortalInstance,
         switchPortal,
         modules,
         tasks,

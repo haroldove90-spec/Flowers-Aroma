@@ -295,7 +295,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
           {
             step: 'Paso 3',
             title: 'Elija cliente y método de pago',
-            detail: 'Puede vender a "Público General" o elegir un cliente registrado (indispensable para ventas a Crédito). Seleccione Efectivo, Tarjeta / SPEI o Crédito.',
+            detail: 'Puede vender a "Público General" o elegir un cliente registrado (indispensable para ventas a Crédito). Seleccione Efectivo, Transferencia o Crédito.',
           },
           {
             step: 'Paso 4',
@@ -314,7 +314,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
           'Reordenamiento por arrastre: Arrastre cualquier tarjeta de variedad con el ratón o con el dedo para colocar las rosas más vendidas al principio de la pantalla.',
           'Botón "Editar Fotos / Precios": Permite actualizar la fotografía y los precios de Largo, Mediano y Chico de cada variedad sin salir del punto de venta.',
           'Impresión térmica de 80 mm: Al confirmar el cobro se genera el comprobante con logotipo, folio, fecha, desglose de paquetes, total, efectivo recibido y cambio, listo para impresora térmica.',
-          'Corte de Caja: Desde el botón superior "Corte de Caja" consulte las ventas del turno desglosadas por método de pago (Efectivo, Tarjeta/SPEI y Crédito), total de paquetes vendidos y detalle de cada ticket.',
+          'Corte de Caja: Desde el menú consulte las ventas del turno desglosadas por método de pago (Efectivo, Transferencia y Crédito), total de paquetes vendidos y detalle de cada ticket.',
           'Versión móvil optimizada: En teléfonos celulares el POS muestra pestañas superiores ("Productos" y "Calculadora") y una barra inferior fija con el total y acceso directo a cobrar en un toque.',
         ],
       },

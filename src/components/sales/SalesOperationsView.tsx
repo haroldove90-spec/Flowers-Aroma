@@ -20,6 +20,8 @@ import {
   Package,
   AlertCircle,
   Store,
+  History,
+  Search,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
@@ -43,6 +45,39 @@ import {
   exportRemissionNotePdf,
   exportTruckLoadReportPdf,
 } from '../../utils/exportReports';
+import { noteBelongsToPosInstance } from '../../utils/posPortal';
+
+type SalesMarketBucket = 'todos' | 'pos-1' | 'pos-2' | 'otros';
+
+const getMarketBucketForNote = (note: RemissionNote): 'pos-1' | 'pos-2' | 'otros' => {
+  if (noteBelongsToPosInstance(note, 'pos-1')) return 'pos-1';
+  if (noteBelongsToPosInstance(note, 'pos-2')) return 'pos-2';
+  return 'otros';
+};
+
+const getMarketLabel = (bucket: 'pos-1' | 'pos-2' | 'otros'): string => {
+  if (bucket === 'pos-1') return 'Mercado México (POS 1)';
+  if (bucket === 'pos-2') return 'Mercado Puebla (POS 2)';
+  return 'Otros Puntos de Venta';
+};
+
+const getPaymentMethodLabel = (method: RemissionPaymentMethod): string => {
+  if (method === 'contado') return 'Efectivo';
+  if (method === 'deposito') return 'Transferencia';
+  return 'Crédito';
+};
+
+const getStatusBadgeMeta = (note: RemissionNote) => {
+  const due = Number(note.balanceDue || 0);
+  const paid = Number(note.paidAmount || 0);
+  if (due <= 0.01) {
+    return { label: 'Pagado', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+  }
+  if (paid > 0.01) {
+    return { label: 'Anticipo / A cuenta', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+  }
+  return { label: 'Pendiente', cls: 'bg-rose-100 text-rose-800 border-rose-200' };
+};
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -98,8 +133,13 @@ export const SalesOperationsView: React.FC = () => {
   } = useGreenhouse();
 
   const [activeTab, setActiveTab] = useState<
-    'cargas' | 'remisiones' | 'liquidacion' | 'cobranza' | 'catalogos'
-  >('cargas');
+    'historial' | 'cargas' | 'remisiones' | 'liquidacion' | 'cobranza' | 'catalogos'
+  >('historial');
+  const [historyMarketFilter, setHistoryMarketFilter] = useState<SalesMarketBucket>('todos');
+  const [historyDateFrom, setHistoryDateFrom] = useState<string>('');
+  const [historyDateTo, setHistoryDateTo] = useState<string>('');
+  const [historySearch, setHistorySearch] = useState<string>('');
+  const [cobranzaMarketFilter, setCobranzaMarketFilter] = useState<SalesMarketBucket>('todos');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -431,6 +471,9 @@ export const SalesOperationsView: React.FC = () => {
         chi: 0,
         totalPackages: 0,
         unitPrice: 0,
+        priceLar: 0,
+        priceMed: 0,
+        priceChi: 0,
         subtotal: 0,
       },
     ]);
@@ -444,9 +487,25 @@ export const SalesOperationsView: React.FC = () => {
       prev.map((row, i) => {
         if (i !== idx) return row;
         const next = { ...row, ...patch };
-        const totalPackages = Number(next.lar || 0) + Number(next.med || 0) + Number(next.chi || 0);
-        const subtotal = Number((totalPackages * Number(next.unitPrice || 0)).toFixed(2));
-        return { ...next, totalPackages, subtotal };
+        const lar = Number(next.lar || 0);
+        const med = Number(next.med || 0);
+        const chi = Number(next.chi || 0);
+        const totalPackages = lar + med + chi;
+        const pLar = Number(next.priceLar ?? next.unitPrice ?? 0);
+        const pMed = Number(next.priceMed ?? next.unitPrice ?? 0);
+        const pChi = Number(next.priceChi ?? next.unitPrice ?? 0);
+        const subtotal = Number((lar * pLar + med * pMed + chi * pChi).toFixed(2));
+        const weightedAvgPrice =
+          totalPackages > 0 ? Number((subtotal / totalPackages).toFixed(2)) : 0;
+        return {
+          ...next,
+          priceLar: pLar,
+          priceMed: pMed,
+          priceChi: pChi,
+          unitPrice: weightedAvgPrice,
+          totalPackages,
+          subtotal,
+        };
       })
     );
   };
@@ -472,6 +531,9 @@ export const SalesOperationsView: React.FC = () => {
         chi: 0,
         totalPackages: 0,
         unitPrice: 0,
+        priceLar: 0,
+        priceMed: 0,
+        priceChi: 0,
         subtotal: 0,
       },
     ]);
@@ -550,10 +612,14 @@ export const SalesOperationsView: React.FC = () => {
       `Vendedor: ${note.sellerName}`,
       '',
       '*Detalle de Flor:*',
-      ...note.rows.map(
-        (r) =>
-          `• ${r.productName}${r.colorNote ? ` (${r.colorNote})` : ''}: ${r.totalPackages} paq x ${fmtMoney(r.unitPrice)} = *${fmtMoney(r.subtotal)}*`
-      ),
+      ...note.rows.map((r) => {
+        const parts: string[] = [];
+        if (Number(r.lar || 0) > 0) parts.push(`L:${r.lar}x${fmtMoney(r.priceLar ?? r.unitPrice)}`);
+        if (Number(r.med || 0) > 0) parts.push(`M:${r.med}x${fmtMoney(r.priceMed ?? r.unitPrice)}`);
+        if (Number(r.chi || 0) > 0) parts.push(`C:${r.chi}x${fmtMoney(r.priceChi ?? r.unitPrice)}`);
+        const detail = parts.length > 0 ? parts.join(' | ') : `${r.totalPackages} paq x ${fmtMoney(r.unitPrice)}`;
+        return `• ${r.productName}${r.colorNote ? ` (${r.colorNote})` : ''}: ${detail} = *${fmtMoney(r.subtotal)}*`;
+      }),
       '',
       `Total Paquetes: ${note.totalPackages}`,
       `Total Nota: *${fmtMoney(note.totalAmount)}*`,
@@ -638,11 +704,108 @@ export const SalesOperationsView: React.FC = () => {
   // =========================================================================
   // TAB 4: CUENTAS POR COBRAR (ESTADO DE CUENTA POR CLIENTE)
   // =========================================================================
+  // Live-reconciled client balances directly from open remission notes & unallocated payments
+  const liveClientBalances = useMemo(() => {
+    const map = new Map<string, number>();
+    salesClients.forEach((cli) => {
+      const notesBalance = remissionNotes
+        .filter((n) => n.clientId === cli.id)
+        .reduce((acc, n) => acc + Math.max(0, Number(n.totalAmount || 0) - Number(n.paidAmount || 0)), 0);
+      const generalPayments = clientPayments
+        .filter((p) => p.clientId === cli.id)
+        .reduce((acc, p) => {
+          if (!p.remissionNoteId) return acc + Number(p.amount || 0);
+          if (p.remissionNoteId.startsWith('fifo:')) {
+            const remMatch = p.remissionNoteId.match(/\|rem:([0-9.]+)/);
+            return acc + (remMatch ? Number(remMatch[1] || 0) : 0);
+          }
+          return acc;
+        }, 0);
+      const computed = Math.max(0, Number((notesBalance - generalPayments).toFixed(2)));
+      map.set(cli.id, computed);
+    });
+    return map;
+  }, [salesClients, remissionNotes, clientPayments]);
+
+  // Market-grouped Sales History metrics & filtered list
+  const marketStats = useMemo(() => {
+    const init = () => ({ count: 0, packages: 0, total: 0, paid: 0, pending: 0 });
+    const buckets = {
+      'pos-1': init(),
+      'pos-2': init(),
+      otros: init(),
+    };
+    remissionNotes.forEach((n) => {
+      const b = getMarketBucketForNote(n);
+      buckets[b].count += 1;
+      buckets[b].packages += Number(n.totalPackages || 0);
+      buckets[b].total += Number(n.totalAmount || 0);
+      buckets[b].paid += Number(n.paidAmount || 0);
+      buckets[b].pending += Number(n.balanceDue || 0);
+    });
+    return buckets;
+  }, [remissionNotes]);
+
+  const filteredHistoryNotes = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    return [...remissionNotes]
+      .filter((n) => {
+        if (historyMarketFilter !== 'todos' && getMarketBucketForNote(n) !== historyMarketFilter) {
+          return false;
+        }
+        if (historyDateFrom && n.noteDate < historyDateFrom) return false;
+        if (historyDateTo && n.noteDate > historyDateTo) return false;
+        if (q) {
+          const hay = `${n.folio} ${n.clientName} ${n.salesPointName} ${n.sellerName}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.noteDate || '').localeCompare(a.noteDate || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }, [remissionNotes, historyMarketFilter, historyDateFrom, historyDateTo, historySearch]);
+
+  const getClientMarketBucket = (cli: SalesClient): 'pos-1' | 'pos-2' | 'otros' => {
+    const cliNotes = remissionNotes.filter((n) => n.clientId === cli.id);
+    if (cliNotes.length > 0) {
+      return getMarketBucketForNote(cliNotes[0]);
+    }
+    const hay = `${cli.defaultSalesPointId || ''} ${cli.defaultSalesPointName || ''}`
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    if (hay.includes('mexico') || hay.includes('cdmx') || hay.includes('ceda') || hay.includes('pos 1')) {
+      return 'pos-1';
+    }
+    if (hay.includes('puebla') || hay.includes('pos 2')) {
+      return 'pos-2';
+    }
+    return 'otros';
+  };
+
+  const filteredCobranzaClients = useMemo(() => {
+    return salesClients
+      .filter((cli) => {
+        if (cobranzaMarketFilter === 'todos') return true;
+        return getClientMarketBucket(cli) === cobranzaMarketFilter;
+      })
+      .sort(
+        (a, b) =>
+          (liveClientBalances.get(b.id) ?? Number(b.balance || 0)) -
+          (liveClientBalances.get(a.id) ?? Number(a.balance || 0))
+      );
+  }, [salesClients, cobranzaMarketFilter, liveClientBalances, remissionNotes]);
+
   const [selectedClientId, setSelectedClientId] = useState<string>(() => salesClients[0]?.id || '');
-  const selectedClient = useMemo(
-    () => salesClients.find((c) => c.id === selectedClientId) || salesClients[0],
-    [salesClients, selectedClientId]
-  );
+  const selectedClient = useMemo(() => {
+    const found =
+      filteredCobranzaClients.find((c) => c.id === selectedClientId) ||
+      filteredCobranzaClients[0] ||
+      salesClients.find((c) => c.id === selectedClientId) ||
+      salesClients[0];
+    if (!found) return undefined;
+    const liveBal = liveClientBalances.get(found.id);
+    return liveBal !== undefined ? { ...found, balance: liveBal } : found;
+  }, [filteredCobranzaClients, salesClients, selectedClientId, liveClientBalances]);
   const selectedClientNotes = useMemo(
     () =>
       selectedClient
@@ -867,11 +1030,12 @@ export const SalesOperationsView: React.FC = () => {
       {/* Navigation Tabs */}
       <div className="flex flex-wrap items-center gap-2">
         {[
-          { id: 'cargas', label: '1. Cargas y Gastos (Prorrateo)', icon: Truck },
-          { id: 'remisiones', label: '2. Notas de Remisión (Tablet)', icon: Receipt },
-          { id: 'liquidacion', label: '3. Liquidación Chofer', icon: Calculator },
-          { id: 'cobranza', label: '4. Cuentas por Cobrar', icon: Wallet },
-          { id: 'catalogos', label: '5. Puntos de Venta y Clientes', icon: MapPin },
+          { id: 'historial', label: '1. Historial de Ventas (Por Mercado)', icon: History },
+          { id: 'cobranza', label: '2. Cuentas por Cobrar', icon: Wallet },
+          { id: 'remisiones', label: '3. Notas de Remisión', icon: Receipt },
+          { id: 'cargas', label: '4. Cargas y Gastos', icon: Truck },
+          { id: 'liquidacion', label: '5. Liquidación Chofer', icon: Calculator },
+          { id: 'catalogos', label: '6. Mercados y Clientes', icon: MapPin },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -892,6 +1056,285 @@ export const SalesOperationsView: React.FC = () => {
           );
         })}
       </div>
+
+      {/* ================= TAB 0: HISTORIAL DE VENTAS ORGANIZADO POR MERCADO ================= */}
+      {activeTab === 'historial' && (
+        <div className="space-y-5">
+          {/* Market Summary Cards (Clickable Filters) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {(
+              [
+                {
+                  id: 'pos-1' as const,
+                  title: 'Mercado México (POS 1)',
+                  subtitle: 'Central de Abastos CDMX · Folios POS1',
+                  stats: marketStats['pos-1'],
+                },
+                {
+                  id: 'pos-2' as const,
+                  title: 'Mercado Puebla (POS 2)',
+                  subtitle: 'Mercado Puebla · Folios POS2',
+                  stats: marketStats['pos-2'],
+                },
+                {
+                  id: 'otros' as const,
+                  title: 'Otros Puntos / Remisiones',
+                  subtitle: 'Notas generales fuera de POS 1 y POS 2',
+                  stats: marketStats.otros,
+                },
+              ] as const
+            ).map((m) => {
+              const isSelected = historyMarketFilter === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() =>
+                    setHistoryMarketFilter((prev) => (prev === m.id ? 'todos' : m.id))
+                  }
+                  className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-md'
+                      : 'bg-white text-[#000000] border-stone-200 hover:border-[#C3A25D]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-black">{m.title}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
+                        isSelected
+                          ? 'bg-[#C3A25D] text-[#000000]'
+                          : 'bg-[#FAF8F5] text-[#5C1125] border border-stone-200'
+                      }`}
+                    >
+                      {m.stats.count} ventas
+                    </span>
+                  </div>
+                  <p className={`text-[11px] mt-0.5 ${isSelected ? 'text-white/75' : 'text-stone-500'}`}>
+                    {m.subtitle}
+                  </p>
+                  <div className="mt-3 flex items-end justify-between gap-2">
+                    <div>
+                      <span className={`block text-[10px] font-bold uppercase ${isSelected ? 'text-[#C3A25D]' : 'text-stone-500'}`}>
+                        Vendido ({m.stats.packages} paq.)
+                      </span>
+                      <span className={`text-xl font-black tabular-nums ${isSelected ? 'text-white' : 'text-[#535B28]'}`}>
+                        {fmtMoney(m.stats.total)}
+                      </span>
+                    </div>
+                    {m.stats.pending > 0.01 && (
+                      <div className="text-right">
+                        <span className={`block text-[10px] font-bold uppercase ${isSelected ? 'text-amber-200' : 'text-rose-700'}`}>
+                          Por Cobrar
+                        </span>
+                        <span className={`text-sm font-black tabular-nums ${isSelected ? 'text-amber-200' : 'text-rose-700'}`}>
+                          {fmtMoney(m.stats.pending)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Filters Bar */}
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'todos', label: `Todos (${remissionNotes.length})` },
+                  { id: 'pos-1', label: `Mercado México (${marketStats['pos-1'].count})` },
+                  { id: 'pos-2', label: `Mercado Puebla (${marketStats['pos-2'].count})` },
+                  { id: 'otros', label: `Otros (${marketStats.otros.count})` },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setHistoryMarketFilter(opt.id)}
+                  className={`px-3 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                    historyMarketFilter === opt.id
+                      ? 'bg-[#5C1125] text-white border-[#5C1125]'
+                      : 'bg-[#FAF8F5] text-stone-700 border-stone-200 hover:border-[#C3A25D]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder="Buscar cliente o folio..."
+                  className="pl-8 pr-3 py-2 border border-stone-300 rounded-xl text-xs font-bold w-48"
+                />
+              </div>
+              <input
+                type="date"
+                value={historyDateFrom}
+                onChange={(e) => setHistoryDateFrom(e.target.value)}
+                aria-label="Fecha desde"
+                className="px-2.5 py-2 border border-stone-300 rounded-xl text-xs font-bold"
+              />
+              <input
+                type="date"
+                value={historyDateTo}
+                onChange={(e) => setHistoryDateTo(e.target.value)}
+                aria-label="Fecha hasta"
+                className="px-2.5 py-2 border border-stone-300 rounded-xl text-xs font-bold"
+              />
+              {(historyDateFrom || historyDateTo || historySearch || historyMarketFilter !== 'todos') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryMarketFilter('todos');
+                    setHistoryDateFrom('');
+                    setHistoryDateTo('');
+                    setHistorySearch('');
+                  }}
+                  className="px-2.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold cursor-pointer"
+                >
+                  Limpiar
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Sales History Table Organized by Market */}
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#FAF8F5] border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#000000]">
+                  Historial de Ventas —{' '}
+                  {historyMarketFilter === 'todos'
+                    ? 'Todos los Mercados'
+                    : getMarketLabel(historyMarketFilter)}{' '}
+                  ({filteredHistoryNotes.length})
+                </h3>
+                <p className="text-[11px] text-stone-500">
+                  Total filtrado:{' '}
+                  <strong className="text-[#535B28]">
+                    {fmtMoney(filteredHistoryNotes.reduce((a, n) => a + Number(n.totalAmount || 0), 0))}
+                  </strong>{' '}
+                  • Pendiente por cobrar:{' '}
+                  <strong className="text-rose-700">
+                    {fmtMoney(filteredHistoryNotes.reduce((a, n) => a + Number(n.balanceDue || 0), 0))}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            {filteredHistoryNotes.length === 0 ? (
+              <div className="p-8 text-center text-xs text-stone-500 font-semibold">
+                No hay ventas registradas con los filtros seleccionados.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[820px]">
+                  <thead>
+                    <tr className="bg-[#5C1125] text-white text-[11px] uppercase">
+                      <th className="py-2.5 px-4">Folio / Fecha</th>
+                      <th className="py-2.5 px-3">Mercado</th>
+                      <th className="py-2.5 px-3">Cliente</th>
+                      <th className="py-2.5 px-3">Detalle de Flores</th>
+                      <th className="py-2.5 px-3">Forma de Pago</th>
+                      <th className="py-2.5 px-3 text-right">Total</th>
+                      <th className="py-2.5 px-3 text-right">Pendiente</th>
+                      <th className="py-2.5 px-3 text-center">Estatus</th>
+                      <th className="py-2.5 px-4 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {filteredHistoryNotes.map((note) => {
+                      const market = getMarketBucketForNote(note);
+                      const badge = getStatusBadgeMeta(note);
+                      return (
+                        <tr key={note.id} className="hover:bg-[#FAF8F5]">
+                          <td className="py-2.5 px-4">
+                            <span className="block font-black text-[#5C1125]">{note.folio}</span>
+                            <span className="text-[11px] text-stone-500">{note.noteDate}</span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-black ${
+                                market === 'pos-1'
+                                  ? 'bg-[#fbf2f4] text-[#5C1125] border border-[#ebccd4]'
+                                  : market === 'pos-2'
+                                  ? 'bg-[#f7f8f2] text-[#535B28] border border-[#dce4bf]'
+                                  : 'bg-stone-100 text-stone-700'
+                              }`}
+                            >
+                              {getMarketLabel(market)}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="font-bold text-[#000000] block">{note.clientName}</span>
+                            <span className="text-[11px] text-stone-500">{note.sellerName}</span>
+                          </td>
+                          <td className="py-2.5 px-3 text-[11px] text-stone-700 max-w-[220px]">
+                            <span className="font-bold text-[#000000]">{note.totalPackages} paq.</span>{' '}
+                            {note.rows
+                              .slice(0, 2)
+                              .map((r) => `${r.productName} (${r.totalPackages})`)
+                              .join(', ')}
+                            {note.rows.length > 2 ? ` +${note.rows.length - 2} más` : ''}
+                          </td>
+                          <td className="py-2.5 px-3 text-xs font-bold text-stone-700">
+                            {getPaymentMethodLabel(note.paymentMethod)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-black text-[#000000] tabular-nums">
+                            {fmtMoney(note.totalAmount)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-black tabular-nums text-rose-700">
+                            {note.balanceDue > 0.01 ? fmtMoney(note.balanceDue) : '$0.00'}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-black uppercase ${badge.cls}`}>
+                              {badge.label}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {note.balanceDue > 0.01 && note.clientId && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedClientId(note.clientId);
+                                    setPayNoteId(note.id);
+                                    setCobranzaMarketFilter('todos');
+                                    setActiveTab('cobranza');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-[#535B28] hover:bg-[#3f461d] text-white text-[11px] font-bold cursor-pointer"
+                                >
+                                  Cobrar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => exportRemissionNotePdf(note)}
+                                title="Descargar PDF"
+                                className="p-1.5 rounded-lg bg-[#fbf2f4] hover:bg-[#ebccd4] text-[#5C1125] cursor-pointer"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ================= TAB 1: CARGAS DE CAMIONETA Y PRORRATEO ================= */}
       {activeTab === 'cargas' && (
@@ -1439,9 +1882,9 @@ export const SalesOperationsView: React.FC = () => {
                   }}
                   className="w-full px-3 py-2.5 border border-stone-300 rounded-xl text-sm font-bold bg-white"
                 >
-                  <option value="contado">Contado (Efectivo)</option>
+                  <option value="contado">Efectivo (Contado)</option>
                   <option value="credito">Crédito (Cuenta por Cobrar)</option>
-                  <option value="deposito">Depósito / Transferencia</option>
+                  <option value="deposito">Transferencia</option>
                 </select>
               </div>
               <div>
@@ -1459,12 +1902,17 @@ export const SalesOperationsView: React.FC = () => {
               </div>
             </div>
 
-            {/* Dynamic Rows with Free Variable Price */}
+            {/* Dynamic Rows with Independent Free Variable Price per Size (LAR, MED, CHI) */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase text-[#5C1125]">
-                  Variedades, Tamaños y Precio Unitario Libre
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-extrabold uppercase text-[#5C1125]">
+                    Variedades, Tamaños y Precios Unitarios Libres por Tamaño
+                  </span>
+                  <p className="text-[11px] text-stone-500">
+                    Asigna cantidad y precio independiente para Larga (LAR), Mediana (MED) y Chica (CHI).
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={handleAddNoteRow}
@@ -1476,16 +1924,15 @@ export const SalesOperationsView: React.FC = () => {
               </div>
 
               <div className="overflow-x-auto border border-stone-200 rounded-xl">
-                <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[780px]">
                   <thead>
                     <tr className="bg-[#5C1125] text-white text-[11px] uppercase">
-                      <th className="py-2.5 px-3">Variedad</th>
-                      <th className="py-2.5 px-2">Color / Nota</th>
-                      <th className="py-2.5 px-2 text-center w-16">LAR</th>
-                      <th className="py-2.5 px-2 text-center w-16">MED</th>
-                      <th className="py-2.5 px-2 text-center w-16">CHI</th>
-                      <th className="py-2.5 px-2 text-center w-16">Paq.</th>
-                      <th className="py-2.5 px-2 text-center w-28">Precio Libre ($)</th>
+                      <th className="py-2.5 px-3 min-w-[140px]">Variedad</th>
+                      <th className="py-2.5 px-2 min-w-[100px]">Color / Nota</th>
+                      <th className="py-2.5 px-2 text-center min-w-[125px]">Larga (Cant · $)</th>
+                      <th className="py-2.5 px-2 text-center min-w-[125px]">Mediana (Cant · $)</th>
+                      <th className="py-2.5 px-2 text-center min-w-[125px]">Chica (Cant · $)</th>
+                      <th className="py-2.5 px-2 text-center w-14">Paq.</th>
                       <th className="py-2.5 px-3 text-right w-28">Subtotal</th>
                       <th className="py-2.5 px-2 w-10"></th>
                     </tr>
@@ -1519,34 +1966,51 @@ export const SalesOperationsView: React.FC = () => {
                             className="w-full px-2 py-2 border border-stone-300 rounded-lg text-xs"
                           />
                         </td>
-                        {(['lar', 'med', 'chi'] as const).map((field) => (
-                          <td key={field} className="p-1.5">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={row[field] === 0 ? '' : String(row[field])}
-                              onChange={(e) =>
-                                handleUpdateNoteRow(idx, { [field]: parseIntPos(e.target.value) })
-                              }
-                              placeholder="0"
-                              className="no-spinner w-full text-center py-2 border border-stone-300 rounded-lg font-bold text-xs"
-                            />
-                          </td>
-                        ))}
-                        <td className="p-2 text-center font-black text-[#5C1125]">{row.totalPackages}</td>
-                        <td className="p-1.5">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={row.unitPrice === 0 ? '' : String(row.unitPrice)}
-                            onChange={(e) =>
-                              handleUpdateNoteRow(idx, { unitPrice: parseDecPos(e.target.value) })
-                            }
-                            placeholder="0.00"
-                            className="no-spinner w-full text-right px-2 py-2 border border-[#C3A25D] bg-[#fcfaf4] rounded-lg font-extrabold text-xs"
-                          />
-                        </td>
-                        <td className="p-2 text-right font-black text-[#000000]">
+                        {(
+                          [
+                            { qtyField: 'lar', priceField: 'priceLar', label: 'LAR' },
+                            { qtyField: 'med', priceField: 'priceMed', label: 'MED' },
+                            { qtyField: 'chi', priceField: 'priceChi', label: 'CHI' },
+                          ] as const
+                        ).map(({ qtyField, priceField, label }) => {
+                          const qtyVal = Number(row[qtyField] || 0);
+                          const priceVal = Number(row[priceField] ?? row.unitPrice ?? 0);
+                          return (
+                            <td key={qtyField} className="p-1.5">
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  aria-label={`Cantidad ${label}`}
+                                  value={qtyVal === 0 ? '' : String(qtyVal)}
+                                  onChange={(e) =>
+                                    handleUpdateNoteRow(idx, { [qtyField]: parseIntPos(e.target.value) })
+                                  }
+                                  placeholder="0"
+                                  className="no-spinner w-12 text-center py-2 border border-stone-300 rounded-lg font-bold text-xs"
+                                />
+                                <div className="relative flex-1 min-w-[66px]">
+                                  <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-stone-400">
+                                    $
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    aria-label={`Precio libre ${label}`}
+                                    value={priceVal === 0 ? '' : String(priceVal)}
+                                    onChange={(e) =>
+                                      handleUpdateNoteRow(idx, { [priceField]: parseDecPos(e.target.value) })
+                                    }
+                                    placeholder="0.00"
+                                    className="no-spinner w-full text-right pl-4 pr-1.5 py-2 border border-[#C3A25D] bg-[#fcfaf4] rounded-lg font-extrabold text-xs"
+                                  />
+                                </div>
+                              </div>
+                            </td>
+                          );
+                        })}
+                        <td className="p-2 text-center font-black text-[#5C1125] tabular-nums">{row.totalPackages}</td>
+                        <td className="p-2 text-right font-black text-[#000000] tabular-nums">
                           {fmtMoney(row.subtotal)}
                         </td>
                         <td className="p-1.5 text-center">
@@ -1612,7 +2076,7 @@ export const SalesOperationsView: React.FC = () => {
                             : 'bg-rose-100 text-rose-800'
                         }`}
                       >
-                        {note.paymentMethod} • {note.paymentStatus}
+                        {getPaymentMethodLabel(note.paymentMethod)} • {getStatusBadgeMeta(note).label}
                       </span>
                     </div>
                     <p className="text-xs text-stone-600 mt-1">
@@ -1845,18 +2309,53 @@ export const SalesOperationsView: React.FC = () => {
         </div>
       )}
 
-      {/* ================= TAB 4: CUENTAS POR COBRAR (ESTADO DE CUENTA) ================= */}
+      {/* ================= TAB 4: CUENTAS POR COBRAR (SIMPLIFICADO: ANTICIPO / A CUENTA Y PAGADO) ================= */}
       {activeTab === 'cobranza' && (
         <div className="space-y-5">
+          {/* Market Filter Bar for Cuentas por Cobrar */}
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase text-stone-600">
+              Filtrar clientes por mercado:
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'todos', label: 'Todos los Mercados' },
+                  { id: 'pos-1', label: 'Mercado México (POS 1)' },
+                  { id: 'pos-2', label: 'Mercado Puebla (POS 2)' },
+                  { id: 'otros', label: 'Otros' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setCobranzaMarketFilter(opt.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                    cobranzaMarketFilter === opt.id
+                      ? 'bg-[#5C1125] text-white border-[#5C1125]'
+                      : 'bg-[#FAF8F5] text-stone-700 border-stone-200 hover:border-[#C3A25D]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Client Cards Selector */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {salesClients.map((cli) => {
+            {filteredCobranzaClients.map((cli) => {
               const selected = selectedClient?.id === cli.id;
+              const cliBalance = liveClientBalances.get(cli.id) ?? Number(cli.balance || 0);
               return (
                 <button
                   key={cli.id}
                   type="button"
-                  onClick={() => setSelectedClientId(cli.id)}
+                  onClick={() => {
+                    setSelectedClientId(cli.id);
+                    setPayNoteId('');
+                    setPayAmount('');
+                  }}
                   className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
                     selected
                       ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-md'
@@ -1867,21 +2366,21 @@ export const SalesOperationsView: React.FC = () => {
                     <span className="font-extrabold text-sm truncate">{cli.name}</span>
                     <span
                       className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        cli.balance > 0
+                        cliBalance > 0.01
                           ? selected
                             ? 'bg-[#C3A25D] text-[#000000]'
                             : 'bg-amber-100 text-amber-800'
                           : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
-                      {cli.balance > 0 ? 'Con Saldo' : 'Al Corriente'}
+                      {cliBalance > 0.01 ? 'Por Cobrar' : 'Pagado'}
                     </span>
                   </div>
                   <p className={`text-xl font-black mt-2 ${selected ? 'text-[#C3A25D]' : 'text-[#5C1125]'}`}>
-                    {fmtMoney(cli.balance)}
+                    {fmtMoney(cliBalance)}
                   </p>
                   <p className={`text-[11px] mt-0.5 truncate ${selected ? 'text-white/75' : 'text-stone-500'}`}>
-                    {cli.defaultSalesPointName || 'Sin punto fijo'} {cli.phone ? `• ${cli.phone}` : ''}
+                    {cli.defaultSalesPointName || 'Sin mercado fijo'} {cli.phone ? `• ${cli.phone}` : ''}
                   </p>
                 </button>
               );
@@ -1952,43 +2451,86 @@ export const SalesOperationsView: React.FC = () => {
                           <th className="py-2 px-3">Folio</th>
                           <th className="py-2 px-2">Fecha</th>
                           <th className="py-2 px-2">Método</th>
+                          <th className="py-2 px-2">Estatus</th>
                           <th className="py-2 px-2 text-right">Total</th>
-                          <th className="py-2 px-2 text-right">Pagado</th>
+                          <th className="py-2 px-2 text-right">Anticipo / Pagado</th>
                           <th className="py-2 px-3 text-right">Pendiente</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100">
                         {selectedClientNotes.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="py-5 text-center text-stone-500">
+                            <td colSpan={7} className="py-5 text-center text-stone-500">
                               Sin notas de remisión registradas para este cliente.
                             </td>
                           </tr>
                         ) : (
-                          selectedClientNotes.map((n) => (
-                            <tr key={n.id}>
-                              <td className="py-2 px-3 font-bold text-[#5C1125]">{n.folio}</td>
-                              <td className="py-2 px-2">{n.noteDate}</td>
-                              <td className="py-2 px-2 uppercase">{n.paymentMethod}</td>
-                              <td className="py-2 px-2 text-right font-bold">{fmtMoney(n.totalAmount)}</td>
-                              <td className="py-2 px-2 text-right text-[#535B28] font-bold">{fmtMoney(n.paidAmount)}</td>
-                              <td className="py-2 px-3 text-right text-rose-700 font-black">{fmtMoney(n.balanceDue)}</td>
-                            </tr>
-                          ))
+                          selectedClientNotes.map((n) => {
+                            const badge = getStatusBadgeMeta(n);
+                            return (
+                              <tr key={n.id}>
+                                <td className="py-2 px-3 font-bold text-[#5C1125]">{n.folio}</td>
+                                <td className="py-2 px-2">{n.noteDate}</td>
+                                <td className="py-2 px-2 font-bold">{getPaymentMethodLabel(n.paymentMethod)}</td>
+                                <td className="py-2 px-2">
+                                  <span className={`inline-block px-2 py-0.5 rounded border text-[10px] font-black uppercase ${badge.cls}`}>
+                                    {badge.label}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-2 text-right font-bold">{fmtMoney(n.totalAmount)}</td>
+                                <td className="py-2 px-2 text-right text-[#535B28] font-bold">{fmtMoney(n.paidAmount)}</td>
+                                <td className="py-2 px-3 text-right text-rose-700 font-black">{fmtMoney(n.balanceDue)}</td>
+                              </tr>
+                            );
+                          })
                         )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* Register Payment / Abono Form */}
+                {/* Register Payment Form — Strictly 2 Options: Anticipo / A cuenta & Pagado */}
                 <form
                   onSubmit={handleRegisterClientPayment}
                   className="bg-white rounded-2xl border border-stone-200 shadow-xs p-5 space-y-3"
                 >
                   <h3 className="text-sm font-extrabold text-[#535B28] uppercase">
-                    Registrar Abono o Pago Total
+                    Control de Pago del Cliente
                   </h3>
+
+                  {/* 2 Clear Status/Payment Options Requested */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayType('abono');
+                      }}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-black border-2 transition cursor-pointer ${
+                        payType === 'abono'
+                          ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                          : 'bg-[#FAF8F5] text-stone-700 border-stone-200 hover:border-amber-500'
+                      }`}
+                    >
+                      Anticipo / A cuenta
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayType('pago_total');
+                        const note = selectedClientNotes.find((n) => n.id === payNoteId);
+                        const fullBal = note ? note.balanceDue : selectedClient.balance;
+                        setPayAmount(fullBal > 0 ? String(fullBal) : '');
+                      }}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-black border-2 transition cursor-pointer ${
+                        payType === 'pago_total'
+                          ? 'bg-[#535B28] text-white border-[#535B28] shadow-xs'
+                          : 'bg-[#FAF8F5] text-stone-700 border-stone-200 hover:border-[#535B28]'
+                      }`}
+                    >
+                      Pagado (Liquidar)
+                    </button>
+                  </div>
+
                   <div>
                     <label className="block text-[11px] font-bold text-stone-600 mb-1">Fecha de Pago</label>
                     <input
@@ -2002,12 +2544,20 @@ export const SalesOperationsView: React.FC = () => {
                     <label className="block text-[11px] font-bold text-stone-600 mb-1">Aplicar a Nota (Opcional)</label>
                     <select
                       value={payNoteId}
-                      onChange={(e) => setPayNoteId(e.target.value)}
+                      onChange={(e) => {
+                        const nid = e.target.value;
+                        setPayNoteId(nid);
+                        if (payType === 'pago_total') {
+                          const note = selectedClientNotes.find((n) => n.id === nid);
+                          const fullBal = note ? note.balanceDue : selectedClient.balance;
+                          setPayAmount(fullBal > 0 ? String(fullBal) : '');
+                        }
+                      }}
                       className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs font-bold bg-white"
                     >
-                      <option value="">Abono a saldo general (salda notas más antiguas)</option>
+                      <option value="">Saldo general del cliente (salda notas más antiguas)</option>
                       {selectedClientNotes
-                        .filter((n) => n.balanceDue > 0)
+                        .filter((n) => n.balanceDue > 0.01)
                         .map((n) => (
                           <option key={n.id} value={n.id}>
                             {n.folio} — Pendiente: {fmtMoney(n.balanceDue)}
@@ -2017,24 +2567,6 @@ export const SalesOperationsView: React.FC = () => {
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-stone-600 mb-1">Tipo</label>
-                      <select
-                        value={payType}
-                        onChange={(e) => {
-                          const t = e.target.value as 'abono' | 'pago_total';
-                          setPayType(t);
-                          if (t === 'pago_total') {
-                            const note = selectedClientNotes.find((n) => n.id === payNoteId);
-                            setPayAmount(String(note ? note.balanceDue : selectedClient.balance));
-                          }
-                        }}
-                        className="w-full px-2.5 py-2 border border-stone-300 rounded-xl text-xs font-bold bg-white"
-                      >
-                        <option value="abono">Abono a Cuenta</option>
-                        <option value="pago_total">Pago Total</option>
-                      </select>
-                    </div>
-                    <div>
                       <label className="block text-[11px] font-bold text-stone-600 mb-1">Método</label>
                       <select
                         value={payMethod}
@@ -2042,21 +2574,22 @@ export const SalesOperationsView: React.FC = () => {
                         className="w-full px-2.5 py-2 border border-stone-300 rounded-xl text-xs font-bold bg-white"
                       >
                         <option value="efectivo">Efectivo</option>
-                        <option value="deposito">Depósito</option>
                         <option value="transferencia">Transferencia</option>
                       </select>
                     </div>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-stone-600 mb-1">Monto ($ MXN)</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={payAmount}
-                      onChange={(e) => setPayAmount(e.target.value)}
-                      placeholder="0.00"
-                      className="no-spinner w-full px-3 py-2 border border-stone-300 rounded-xl text-sm font-black text-[#5C1125]"
-                    />
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                        {payType === 'pago_total' ? 'Total a Liquidar ($)' : 'Monto Anticipo ($)'}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={payAmount}
+                        onChange={(e) => setPayAmount(e.target.value)}
+                        placeholder="0.00"
+                        className="no-spinner w-full px-3 py-2 border border-stone-300 rounded-xl text-sm font-black text-[#5C1125]"
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-stone-600 mb-1">Referencia / Folio</label>
@@ -2064,15 +2597,21 @@ export const SalesOperationsView: React.FC = () => {
                       type="text"
                       value={payRef}
                       onChange={(e) => setPayRef(e.target.value)}
-                      placeholder="Ej. SPEI 88412 / Efectivo David"
+                      placeholder="Ej. Transferencia 88412 / Efectivo"
                       className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-xl bg-[#535B28] hover:bg-[#3b411c] text-white text-xs font-bold cursor-pointer"
+                    className={`w-full py-2.5 rounded-xl text-white text-xs font-bold cursor-pointer ${
+                      payType === 'pago_total'
+                        ? 'bg-[#535B28] hover:bg-[#3b411c]'
+                        : 'bg-amber-600 hover:bg-amber-700'
+                    }`}
                   >
-                    Registrar Pago y Actualizar Saldo
+                    {payType === 'pago_total'
+                      ? 'Marcar como Pagado y Liquidar Saldo'
+                      : 'Registrar Anticipo / A cuenta'}
                   </button>
                 </form>
               </div>
@@ -2081,19 +2620,20 @@ export const SalesOperationsView: React.FC = () => {
               <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
                 <div className="px-5 py-3.5 bg-[#FAF8F5] border-b border-stone-200">
                   <h3 className="text-sm font-extrabold text-[#000000]">
-                    Historial de Abonos y Pagos — {selectedClient.name} ({selectedClientPayments.length})
+                    Historial de Anticipos y Pagos — {selectedClient.name} ({selectedClientPayments.length})
                   </h3>
                 </div>
                 <div className="divide-y divide-stone-100">
                   {selectedClientPayments.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-stone-500">Sin abonos registrados aún.</div>
+                    <div className="p-6 text-center text-xs text-stone-500">Sin pagos registrados aún.</div>
                   ) : (
                     selectedClientPayments.map((p) => (
                       <div key={p.id} className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div>
                           <span className="font-extrabold text-[#535B28]">{fmtMoney(p.amount)}</span>{' '}
                           <span className="uppercase font-bold text-stone-600">
-                            ({p.paymentType === 'pago_total' ? 'Pago Total' : 'Abono'} • {p.paymentMethod})
+                            ({p.paymentType === 'pago_total' ? 'Pagado' : 'Anticipo / A cuenta'} •{' '}
+                            {p.paymentMethod === 'deposito' ? 'Transferencia' : p.paymentMethod})
                           </span>{' '}
                           <span className="text-stone-500">
                             • {p.paymentDate} {p.remissionFolio ? `• Nota ${p.remissionFolio}` : ''} {p.reference ? `• Ref: ${p.reference}` : ''}

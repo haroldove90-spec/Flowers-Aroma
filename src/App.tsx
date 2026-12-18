@@ -16,18 +16,15 @@ import { AdminRoleView } from './components/admin/AdminRoleView';
 import { AdminProductsView } from './components/admin/AdminProductsView';
 import { EmployeesView } from './components/admin/EmployeesView';
 import { PaymentsView } from './components/admin/PaymentsView';
-import { SuppliersView } from './components/admin/SuppliersView';
 import { EmployeeIncidentsView } from './components/admin/EmployeeIncidentsView';
-import { SuppliesAndAppsView } from './components/admin/SuppliesAndAppsView';
 import { CostControlView } from './components/admin/CostControlView';
 import { PriceListView } from './components/admin/PriceListView';
-import { PantryPlannerView } from './components/admin/PantryPlannerView';
 import { WarehouseInventoryView } from './components/admin/WarehouseInventoryView';
+import { SuppliesInventoryHubView } from './components/admin/SuppliesInventoryHubView';
 import { DailyProductionView } from './components/production/DailyProductionView';
 import { DailySalesView } from './components/sales/DailySalesView';
 import { SalesOperationsView } from './components/sales/SalesOperationsView';
 import { BitacoraView } from './components/bitacora/BitacoraView';
-import { FoliarApplicationsView } from './components/foliar/FoliarApplicationsView';
 import { ProfileView } from './components/profile/ProfileView';
 import { PosView } from './components/pos/PosView';
 import { UserManualView } from './components/manual/UserManualView';
@@ -143,9 +140,9 @@ const MainAppLayout: React.FC = () => {
       case 'admin_incidencias':
         return <EmployeeIncidentsView />;
       case 'admin_proveedores':
-        return <SuppliersView />;
+        return <SuppliesInventoryHubView initialTab="proveedores" />;
       case 'admin_insumos':
-        return <SuppliesAndAppsView />;
+        return <SuppliesInventoryHubView initialTab="insumos" />;
       case 'admin_costos':
         return <CostControlView />;
       case 'admin_productos':
@@ -153,15 +150,18 @@ const MainAppLayout: React.FC = () => {
       case 'admin_lista_precios':
         return <PriceListView />;
       case 'admin_despensa':
-        return <PantryPlannerView />;
+        return <SuppliesInventoryHubView initialTab="despensa" />;
       case 'admin_almacen_general':
-        return <WarehouseInventoryView />;
+        return activeRole === 'bitacora' ? (
+          <WarehouseInventoryView />
+        ) : (
+          <SuppliesInventoryHubView initialTab="almacen" />
+        );
       case 'produccion_dia':
         return <DailyProductionView />;
       case 'bitacora':
-        return <BitacoraView />;
       case 'aplicaciones_foliares':
-        return <FoliarApplicationsView />;
+        return <BitacoraView />;
       case 'pos_caja':
         return <PosView />;
       case 'ventas_operacion':
@@ -187,6 +187,8 @@ const MainAppLayout: React.FC = () => {
         return <PosView />;
       case 'bitacora':
         return <BitacoraView />;
+      case 'insumos':
+        return <SuppliesInventoryHubView />;
       case 'produccion':
         return <DailyProductionView />;
       case 'aroma_flowers':

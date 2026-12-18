@@ -4,7 +4,7 @@ import {
   Layers,
   Calculator,
   FlaskConical,
-  ExternalLink,
+  AlertTriangle,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import { hasFullAccess } from '../../types/greenhouse';
@@ -26,7 +26,6 @@ export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
   const {
     supplyItems,
     supplyPriceList,
-    setActiveView,
     canAccessModule,
     foliarParchoneos,
     currentUser,
@@ -45,8 +44,51 @@ export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
     [supplyItems, supplyPriceList]
   );
 
+  const lowStockAgrochemicals = useMemo(
+    () =>
+      supplyItems.filter(
+        (s) =>
+          s.active !== false &&
+          s.area === 'invernadero' &&
+          Number(s.minStock || 0) > 0 &&
+          Number(s.stock || 0) <= Number(s.minStock || 0)
+      ),
+    [supplyItems]
+  );
+
   return (
     <div className="space-y-6 animate-fadeIn">
+      {/* Low Stock / Reabastecimiento Alert Banner */}
+      {lowStockAgrochemicals.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-extrabold text-amber-950">
+                Alerta de Reabastecimiento: {lowStockAgrochemicals.length}{' '}
+                {lowStockAgrochemicals.length === 1 ? 'agroquímico' : 'agroquímicos'} en stock mínimo
+              </p>
+              <p className="text-xs text-amber-800 mt-0.5">
+                {lowStockAgrochemicals
+                  .slice(0, 5)
+                  .map((s) => `${s.name} (${Number(s.stock || 0).toFixed(2)} ${s.unit} / mín ${s.minStock})`)
+                  .join(' · ')}
+                {lowStockAgrochemicals.length > 5 ? ` · +${lowStockAgrochemicals.length - 5} más` : ''}
+              </p>
+            </div>
+          </div>
+          {canViewAgroCosts && (
+            <button
+              type="button"
+              onClick={() => setShowCatalog(true)}
+              className="h-9 px-3.5 rounded-xl bg-[#5C1125] hover:bg-[#430c1b] text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Ver inventario y mínimos
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Header & Internal Sub-View Switcher */}
       <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -63,41 +105,27 @@ export const FoliarApplicationsView: React.FC<FoliarApplicationsViewProps> = ({
               <p className="text-sm text-stone-600 mt-0.5">
                 {canViewAgroCosts ? (
                   <>
-                    Selecciona <strong>Aplicación General</strong> o <strong>Parchoneo</strong> para capturar productos, objetivo y costo de la dosis.
+                    Al guardar una aplicación se descuenta automáticamente el stock del inventario de agroquímicos.
                   </>
                 ) : (
                   <>
-                    Selecciona <strong>Aplicación General</strong> o <strong>Parchoneo</strong> para capturar productos, dosis y objetivo fitosanitario.
+                    Selecciona <strong>Aplicación General</strong> o <strong>Parchoneo</strong> para capturar productos, dosis y objetivo (descuenta stock automáticamente).
                   </>
                 )}
               </p>
             </div>
           </div>
 
-          {(canViewAgroCosts || (embedded && hasFullAccess(currentUser) && canAccessModule('aplicaciones_foliares'))) && (
+          {canViewAgroCosts && (
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {canViewAgroCosts && (
-                <button
-                  type="button"
-                  onClick={() => setShowCatalog(true)}
-                  className="h-10 px-4 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 text-[#000000] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <FlaskConical className="w-4 h-4 text-[#535B28]" />
-                  <span>Catálogo de Agroquímicos ({agrochemicalCount})</span>
-                </button>
-              )}
-
-              {embedded && hasFullAccess(currentUser) && canAccessModule('aplicaciones_foliares') && (
-                <button
-                  type="button"
-                  onClick={() => setActiveView('aplicaciones_foliares')}
-                  className="h-10 px-3.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
-                  title="Abrir Aplicaciones Foliares en vista completa"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-[#5C1125]" />
-                  <span>Abrir módulo completo</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setShowCatalog(true)}
+                className="h-10 px-4 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 text-[#000000] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <FlaskConical className="w-4 h-4 text-[#535B28]" />
+                <span>Catálogo e Inventario ({agrochemicalCount})</span>
+              </button>
             </div>
           )}
         </div>

@@ -2153,17 +2153,24 @@ export function exportRemissionNotePdf(note: RemissionNote) {
 
   autoTable(doc, {
     startY: y,
-    head: [['Variedad', 'Color / Nota', 'LAR', 'MED', 'CHI', 'Paq.', 'Precio Unit.', 'Subtotal']],
-    body: note.rows.map((r) => [
-      r.productName,
-      r.colorNote || '—',
-      r.lar,
-      r.med,
-      r.chi,
-      r.totalPackages,
-      fmtMoney(r.unitPrice),
-      fmtMoney(r.subtotal),
-    ]),
+    head: [['Variedad', 'Color / Nota', 'LAR', 'MED', 'CHI', 'Paq.', 'Precios Unit.', 'Subtotal']],
+    body: note.rows.map((r) => {
+      const priceParts: string[] = [];
+      if (Number(r.lar || 0) > 0 && r.priceLar !== undefined) priceParts.push(`L:${fmtMoney(r.priceLar)}`);
+      if (Number(r.med || 0) > 0 && r.priceMed !== undefined) priceParts.push(`M:${fmtMoney(r.priceMed)}`);
+      if (Number(r.chi || 0) > 0 && r.priceChi !== undefined) priceParts.push(`C:${fmtMoney(r.priceChi)}`);
+      const priceLabel = priceParts.length > 0 ? priceParts.join(' / ') : fmtMoney(r.unitPrice);
+      return [
+        r.productName,
+        r.colorNote || '—',
+        r.lar,
+        r.med,
+        r.chi,
+        r.totalPackages,
+        priceLabel,
+        fmtMoney(r.subtotal),
+      ];
+    }),
     foot: [
       [
         'TOTAL NOTA',

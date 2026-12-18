@@ -22,7 +22,6 @@ import {
   PackageCheck,
   Truck,
   ClipboardList,
-  SprayCan,
   Store,
   Wrench,
 } from 'lucide-react';
@@ -61,6 +60,12 @@ export const BottomBar: React.FC = () => {
   const getBottomItems = (): BottomNavItem[] => {
     if (!isFullAdmin) {
       const roleInfo = getUserRoleDisplayInfo(currentUser);
+      const hasAnyInventoryMod =
+        canAccessModule('admin_insumos') ||
+        canAccessModule('admin_almacen_general') ||
+        canAccessModule('admin_despensa') ||
+        canAccessModule('admin_proveedores');
+
       const restrictedPool: BottomNavItem[] = [
         { id: 'pos_caja', label: 'POS', icon: Store },
         { id: 'ventas_operacion', label: 'Ventas', icon: Truck },
@@ -68,16 +73,17 @@ export const BottomBar: React.FC = () => {
         { id: 'resumen_ventas', label: 'Histórico', icon: TrendingUp },
         { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
         ...(roleInfo.roleId === 'bitacora'
-          ? []
-          : [{ id: 'aplicaciones_foliares', label: 'Foliares', icon: SprayCan }]),
-        { id: 'admin_almacen_general', label: 'Almacén', icon: Wrench },
-        { id: 'admin_insumos', label: 'Insumos', icon: Sprout },
+          ? [{ id: 'admin_almacen_general', label: 'Almacén', icon: Wrench }]
+          : hasAnyInventoryMod
+          ? [{ id: 'admin_insumos', label: 'Insumos', icon: Sprout }]
+          : []),
         { id: 'admin_pagos', label: 'Nómina', icon: Wallet },
-        { id: 'admin_proveedores', label: 'Provee.', icon: Building2 },
         { id: 'admin_empleados', label: 'Personal', icon: Users },
         { id: 'mi_perfil', label: 'Perfil', icon: UserCog },
       ];
-      return restrictedPool.filter((i) => canAccessModule(i.id)).slice(0, 6);
+      return restrictedPool
+        .filter((i) => (i.id === 'admin_insumos' ? hasAnyInventoryMod : canAccessModule(i.id)))
+        .slice(0, 6);
     }
 
     switch (activeRole) {
@@ -85,8 +91,8 @@ export const BottomBar: React.FC = () => {
         return [
           { id: 'admin_panel', label: 'Admin', icon: ShieldCheck },
           { id: 'pos_caja', label: 'POS', icon: Store },
-          { id: 'produccion_dia', label: 'Prod.', icon: PackageCheck },
           { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
+          { id: 'admin_insumos', label: 'Insumos', icon: Sprout },
           { id: 'ventas_operacion', label: 'Ventas', icon: Truck },
           { id: 'admin_pagos', label: 'Nómina', icon: Wallet },
         ];
@@ -119,11 +125,18 @@ export const BottomBar: React.FC = () => {
             ? [{ id: 'admin_panel', label: 'Admin', icon: ShieldCheck, switchRole: 'admin' as UserRole }]
             : []),
         ];
+      case 'insumos':
+        return [
+          { id: 'admin_insumos', label: 'Insumos', icon: Sprout },
+          { id: 'mi_perfil', label: 'Perfil', icon: UserCog },
+          ...(isFullAdmin
+            ? [{ id: 'admin_panel', label: 'Admin', icon: ShieldCheck, switchRole: 'admin' as UserRole }]
+            : []),
+        ];
       case 'produccion':
         return [
           { id: 'produccion_dia', label: 'Producción', icon: PackageCheck },
           { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
-          { id: 'aplicaciones_foliares', label: 'Foliares', icon: SprayCan },
           { id: 'ventas_operacion', label: 'Remisiones', icon: Truck },
           { id: 'mi_perfil', label: 'Perfil', icon: UserCog },
           ...(isFullAdmin

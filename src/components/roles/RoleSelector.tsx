@@ -23,6 +23,7 @@ const ROLE_ICON_MAP: Record<UserRole, React.ComponentType<{ className?: string }
   ventas: TrendingUp,
   pos: Store,
   bitacora: ClipboardList,
+  insumos: Sprout,
   produccion: PackageCheck,
   perfil: UserCog,
   aroma_flowers: PackageCheck,
@@ -49,6 +50,8 @@ export const RoleSelector: React.FC = () => {
       setActiveView('pos_caja');
     } else if (roleId === 'bitacora') {
       setActiveView('bitacora');
+    } else if (roleId === 'insumos') {
+      setActiveView('admin_insumos');
     } else if (roleId === 'produccion') {
       setActiveView('produccion_dia');
     } else if (roleId === 'aroma_flowers') {
@@ -87,7 +90,7 @@ export const RoleSelector: React.FC = () => {
           </div>
           <p className="mt-2 text-xs sm:text-sm text-stone-600 max-w-md">
             {currentUser?.role === 'admin'
-              ? 'Tu cuenta Admin tiene acceso completo a los 4 roles: Admin, Ventas, POS y Bitácora.'
+              ? 'Tu cuenta Admin tiene acceso completo a Admin, Ventas, POS, Bitácora e Insumos e Inventarios.'
               : 'Selecciona el área de trabajo a la que deseas ingresar.'}
           </p>
         </div>

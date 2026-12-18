@@ -31,11 +31,9 @@ import {
   Truck,
   Calculator,
   ClipboardList,
-  SprayCan,
   Store,
   Tags,
   BookOpen,
-  ShoppingBasket,
   Wrench,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
@@ -73,15 +71,11 @@ export const Sidebar: React.FC = () => {
       { id: 'pos_caja', label: 'POS (Punto de Venta)', icon: Store },
       { id: 'produccion_dia', label: 'Producción e Inventario', icon: Layers },
       { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
-      { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares', icon: SprayCan },
       { id: 'ventas_operacion', label: 'Ventas, Remisiones y Cobranza', icon: Truck },
-      { id: 'admin_insumos', label: 'Insumos y Aplicaciones', icon: Sprout },
-      { id: 'admin_almacen_general', label: 'Almacén General', icon: Wrench },
-      { id: 'admin_despensa', label: 'Despensa y Comedor', icon: ShoppingBasket },
+      { id: 'admin_insumos', label: 'Insumos e Inventarios', icon: Sprout },
       { id: 'admin_costos', label: 'Control de Costos y Utilidad', icon: Calculator },
       { id: 'admin_pagos', label: 'Nómina y Pagos', icon: Wallet },
       { id: 'admin_incidencias', label: 'Préstamos, Desc. y Comis.', icon: CreditCard },
-      { id: 'admin_proveedores', label: 'Proveedores y Ctas. x Pagar', icon: Building2 },
       { id: 'admin_empleados', label: 'Empleados', icon: Users },
       { id: 'admin_productos', label: 'Catálogo de Productos', icon: Boxes },
       { id: 'admin_lista_precios', label: 'Lista de Precios', icon: Tags },
@@ -92,14 +86,29 @@ export const Sidebar: React.FC = () => {
 
     if (!isFullAdmin) {
       const roleInfo = getUserRoleDisplayInfo(currentUser);
+      const hasAnyInventoryMod =
+        canAccessModule('admin_insumos') ||
+        canAccessModule('admin_almacen_general') ||
+        canAccessModule('admin_despensa') ||
+        canAccessModule('admin_proveedores');
+
       const filtered = allMainModules.filter((item) => {
-        if (!canAccessModule(item.id)) return false;
-        // For Rol Bitácora, Aplicaciones Foliares is already tab #2 inside Bitácora (avoid duplicate sidebar item)
-        if (roleInfo.roleId === 'bitacora' && item.id === 'aplicaciones_foliares') {
-          return false;
+        if (item.id === 'admin_insumos') {
+          if (roleInfo.roleId === 'bitacora') return false;
+          return hasAnyInventoryMod;
         }
-        return true;
+        return canAccessModule(item.id);
       });
+
+      if (roleInfo.roleId === 'bitacora' && canAccessModule('admin_almacen_general')) {
+        const idx = filtered.findIndex((i) => i.id === 'bitacora');
+        filtered.splice(idx >= 0 ? idx + 1 : 1, 0, {
+          id: 'admin_almacen_general',
+          label: 'Almacén General',
+          icon: Wrench,
+        });
+      }
+
       if (roleInfo.roleId === 'pos') {
         const posItem = filtered.find((i) => i.id === 'pos_caja');
         const rest = filtered.filter((i) => i.id !== 'pos_caja');
@@ -137,11 +146,17 @@ export const Sidebar: React.FC = () => {
           { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
           { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
         ].filter((item) => canAccessModule(item.id));
+      case 'insumos':
+        return [
+          { id: 'admin_insumos', label: 'Insumos e Inventarios', icon: Sprout },
+          { id: 'admin_lista_precios', label: 'Lista de Precios', icon: Tags },
+          { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
+          { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
+        ].filter((item) => canAccessModule(item.id));
       case 'produccion':
         return [
           { id: 'produccion_dia', label: 'Producción e Inventario', icon: PackageCheck },
           { id: 'bitacora', label: 'Bitácora', icon: ClipboardList },
-          { id: 'aplicaciones_foliares', label: 'Aplicaciones Foliares', icon: SprayCan },
           { id: 'ventas_operacion', label: 'Ventas y Remisiones (Tablet)', icon: Truck },
           { id: 'manual_usuario', label: 'Manual del Usuario', icon: BookOpen },
           { id: 'mi_perfil', label: 'Mi Perfil', icon: UserCog },
@@ -207,6 +222,8 @@ export const Sidebar: React.FC = () => {
                 ? 'Rol Ventas'
                 : activeRole === 'pos'
                 ? 'Rol POS'
+                : activeRole === 'insumos'
+                ? 'Rol Insumos'
                 : 'Rol Bitácora'
               : getUserRoleDisplayInfo(currentUser).label}
           </span>

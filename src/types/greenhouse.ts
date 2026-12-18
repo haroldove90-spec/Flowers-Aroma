@@ -3,6 +3,7 @@ export type UserRole =
   | 'ventas'
   | 'pos'
   | 'bitacora'
+  | 'insumos'
   | 'produccion'
   | 'perfil'
   | 'director'
@@ -51,12 +52,12 @@ export const APP_MODULES_CONFIG: AppModuleDefinition[] = [
   { id: 'admin_pagos', label: 'Pago de Nómina', shortLabel: 'Nómina', group: 'administracion' },
   { id: 'admin_incidencias', label: 'Préstamos, Descuentos y Comisiones', shortLabel: 'Préstamos y Desc.', group: 'administracion' },
   { id: 'admin_proveedores', label: 'Proveedores y Cuentas por Pagar', shortLabel: 'Proveedores', group: 'administracion' },
-  { id: 'admin_insumos', label: 'Insumos y Compras', shortLabel: 'Insumos', group: 'administracion' },
+  { id: 'admin_insumos', label: 'Insumos e Inventarios (Agroquímicos, Almacén, Despensa y Proveedores)', shortLabel: 'Insumos e Inv.', group: 'administracion' },
   { id: 'admin_costos', label: 'Control de Costos y Utilidad', shortLabel: 'Costos', group: 'administracion' },
   { id: 'admin_empleados', label: 'Empleados', shortLabel: 'Empleados', group: 'administracion' },
   { id: 'admin_productos', label: 'Catálogo de Productos', shortLabel: 'Productos', group: 'administracion' },
   { id: 'admin_lista_precios', label: 'Lista de Precios (Insumos)', shortLabel: 'Lista de Precios', group: 'administracion' },
-  { id: 'admin_despensa', label: 'Despensa y Comedor (Planeador Semanal)', shortLabel: 'Despensa', group: 'administracion' },
+  { id: 'admin_despensa', label: 'Despensa y Comedor (Sub-pestaña de Insumos)', shortLabel: 'Despensa', group: 'administracion' },
   { id: 'resumen_ventas', label: 'Resumen Diario (Histórico)', shortLabel: 'Histórico', group: 'administracion' },
 ];
 
@@ -81,15 +82,22 @@ export const ROLE_BITACORA_MODULES: AppModuleId[] = [
   'admin_almacen_general',
 ];
 
+export const ROLE_INSUMOS_MODULES: AppModuleId[] = [
+  'admin_insumos',
+  'admin_almacen_general',
+  'admin_despensa',
+  'admin_proveedores',
+  'admin_lista_precios',
+];
+
 export const DEFAULT_PRODUCTION_MODULES: AppModuleId[] = [
   'produccion_dia',
   'bitacora',
-  'aplicaciones_foliares',
   'ventas_operacion',
   'pos_caja',
 ];
 
-export type EffectiveRoleId = 'admin' | 'ventas' | 'pos' | 'bitacora' | 'personalizado';
+export type EffectiveRoleId = 'admin' | 'ventas' | 'pos' | 'bitacora' | 'insumos' | 'personalizado';
 
 export const hasFullAccess = (user: AppUser | null | undefined): boolean => {
   if (!user) return false;
@@ -144,6 +152,23 @@ export const getUserRoleDisplayInfo = (
     );
   if (isOnlyVentas) {
     return { roleId: 'ventas', label: 'Rol Ventas', shortLabel: 'Ventas' };
+  }
+  const isInsumosRole =
+    effectiveMods.length > 0 &&
+    (effectiveMods.includes('admin_insumos') ||
+      effectiveMods.includes('admin_almacen_general') ||
+      effectiveMods.includes('admin_despensa') ||
+      effectiveMods.includes('admin_proveedores')) &&
+    effectiveMods.every(
+      (m) =>
+        m === 'admin_insumos' ||
+        m === 'admin_almacen_general' ||
+        m === 'admin_despensa' ||
+        m === 'admin_proveedores' ||
+        m === 'admin_lista_precios'
+    );
+  if (isInsumosRole) {
+    return { roleId: 'insumos', label: 'Rol Insumos e Inventarios', shortLabel: 'Insumos' };
   }
   return { roleId: 'personalizado', label: 'Acceso Personalizado', shortLabel: 'Personalizado' };
 };
@@ -216,6 +241,15 @@ export const ROLES: RoleConfig[] = [
     badge: 'Labores, Foliares, Riego y Monitoreo en Croquis',
     color: 'olive',
     iconName: 'ClipboardList',
+    enabled: true,
+  },
+  {
+    id: 'insumos',
+    title: 'Insumos e Inventarios',
+    shortTitle: 'Insumos',
+    badge: 'Agroquímicos, Almacén General, Despensa y Proveedores',
+    color: 'olive',
+    iconName: 'Sprout',
     enabled: true,
   },
   {
@@ -676,7 +710,10 @@ export interface RemissionNoteRow {
   chi: number;
   totalPackages: number;
   colorNote?: string; // Color / calidad opcional
-  unitPrice: number; // Precio libre/variable por producto
+  unitPrice: number; // Precio promedio / compatibilidad histórica
+  priceLar?: number; // Precio libre independiente para tamaño Larga
+  priceMed?: number; // Precio libre independiente para tamaño Mediana
+  priceChi?: number; // Precio libre independiente para tamaño Chica
   subtotal: number;
 }
 
@@ -1089,6 +1126,20 @@ export type BitacoraCategory =
   | 'control_produccion'
   | (string & {});
 
+export const BITACORA_UNITS = [
+  'Santa Cruz',
+  'Saúl',
+  'Tlapizaco',
+] as const;
+
+export type BitacoraUnitName = (typeof BITACORA_UNITS)[number];
+
+export const BITACORA_UNIT_GENERAL_MODULES = [
+  'Santa Cruz (General — Toda la Unidad)',
+  'Saúl (General — Toda la Unidad)',
+  'Tlapizaco (General — Toda la Unidad)',
+] as const;
+
 export const BITACORA_MODULES = [
   'Santa Cruz Módulo 1',
   'Santa Cruz Módulo 2',
@@ -1099,7 +1150,22 @@ export const BITACORA_MODULES = [
   'Tlapizaco Módulo 3',
 ] as const;
 
-export type BitacoraModuleName = (typeof BITACORA_MODULES)[number];
+export type BitacoraModuleName =
+  | (typeof BITACORA_MODULES)[number]
+  | (typeof BITACORA_UNIT_GENERAL_MODULES)[number];
+
+export const isGeneralUnitScope = (moduleName?: string): boolean =>
+  /\(General\s*[—-]\s*Toda la Unidad\)/i.test(moduleName || '');
+
+export const getUnitFromBitacoraScope = (moduleName?: string): BitacoraUnitName | '' => {
+  const clean = (moduleName || '').toLowerCase();
+  if (clean.includes('santa cruz')) return 'Santa Cruz';
+  if (clean.includes('saúl') || clean.includes('saul')) return 'Saúl';
+  if (clean.includes('tlapizaco') || clean.includes('tlapisaco') || clean.includes('lapisaco')) {
+    return 'Tlapizaco';
+  }
+  return '';
+};
 
 export const BITACORA_ACTIVITY_SUGGESTIONS = [
   'Deshojar',

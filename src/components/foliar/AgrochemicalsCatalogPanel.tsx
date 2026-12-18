@@ -5,8 +5,9 @@ import {
   Edit3,
   Check,
   FlaskConical,
-  ShoppingBag,
   Search,
+  AlertTriangle,
+  Package,
 } from 'lucide-react';
 import {
   FOLIAR_DOSE_UNITS,
@@ -47,12 +48,30 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
   const [activeIngredient, setActiveIngredient] = useState('');
   const [purpose, setPurpose] = useState('');
   const [recommendedDose, setRecommendedDose] = useState('');
+  const [stock, setStock] = useState('');
+  const [minStock, setMinStock] = useState('1');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
 
+  const allAgrochemicals = useMemo(
+    () => buildUnifiedBitacoraProducts(supplyItems, supplyPriceList),
+    [supplyItems, supplyPriceList]
+  );
+
+  const lowStockAlerts = useMemo(
+    () =>
+      allAgrochemicals.filter(
+        (item) =>
+          !item.id.startsWith('pricelist:') &&
+          Number(item.minStock || 0) > 0 &&
+          Number(item.stock || 0) <= Number(item.minStock || 0)
+      ),
+    [allAgrochemicals]
+  );
+
   const agrochemicals = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return buildUnifiedBitacoraProducts(supplyItems, supplyPriceList).filter(
+    return allAgrochemicals.filter(
       (item) =>
         !q ||
         item.name.toLowerCase().includes(q) ||
@@ -61,7 +80,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
         (item.category || '').toLowerCase().includes(q) ||
         (item.supplier || '').toLowerCase().includes(q)
     );
-  }, [supplyItems, supplyPriceList, search]);
+  }, [allAgrochemicals, search]);
 
   if (!isOpen) return null;
 
@@ -75,6 +94,8 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
     setActiveIngredient('');
     setPurpose('');
     setRecommendedDose('');
+    setStock('');
+    setMinStock('1');
   };
 
   const handleEdit = (item: SupplyItem) => {
@@ -89,6 +110,8 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
     setActiveIngredient(item.activeIngredient || '');
     setPurpose(item.purpose || '');
     setRecommendedDose(item.recommendedDose || '');
+    setStock(String(item.stock ?? 0));
+    setMinStock(String(item.minStock ?? 1));
     setMessage(null);
   };
 
@@ -105,6 +128,8 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
     e.preventDefault();
     const cleanName = name.trim();
     const numericCost = Number(unitCost || 0);
+    const numericStock = Math.max(0, Number(stock || 0));
+    const numericMinStock = Math.max(0, Number(minStock || 0));
     if (!cleanName) {
       setMessage({ text: 'Ingresa el nombre del agroquímico.', tone: 'err' });
       return;
@@ -130,8 +155,8 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
         purpose: purpose.trim(),
         activeIngredient: activeIngredient.trim(),
         recommendedDose: recommendedDose.trim(),
-        stock: existing?.stock ?? 0,
-        minStock: existing?.minStock ?? 1,
+        stock: Number.isFinite(numericStock) ? numericStock : existing?.stock ?? 0,
+        minStock: Number.isFinite(numericMinStock) ? numericMinStock : existing?.minStock ?? 1,
         unitCost: numericCost,
         supplier: existing?.supplier || '',
         active: true,
@@ -194,6 +219,38 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+          {/* Low Stock / Reabastecimiento Alert Banner */}
+          {lowStockAlerts.length > 0 && (
+            <div className="p-4 rounded-xl border border-amber-300 bg-amber-50/90 space-y-2">
+              <div className="flex items-center gap-2 text-amber-900 font-extrabold text-sm">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  Alerta de Reabastecimiento ({lowStockAlerts.length}{' '}
+                  {lowStockAlerts.length === 1 ? 'producto' : 'productos'} en stock mínimo o agotado)
+                </span>
+              </div>
+              <p className="text-xs text-amber-800">
+                Cada aplicación foliar o de riego descuenta automáticamente de estas existencias. Considera incluir estos productos en la solicitud mensual:
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {lowStockAlerts.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleEdit(item)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-xs font-bold text-amber-950 hover:border-[#5C1125] cursor-pointer"
+                  >
+                    <Package className="w-3.5 h-3.5 text-[#5C1125]" />
+                    <span>{item.name}:</span>
+                    <span className="text-rose-700 tabular-nums">
+                      {Number(item.stock || 0).toFixed(2)} / mín {Number(item.minStock || 0)} {item.unit}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Add / Edit Agrochemical Form */}
           <form
             onSubmit={handleSave}
@@ -320,6 +377,36 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                   className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  Stock actual ({unit})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="Ej. 10"
+                  value={stock}
+                  onChange={(e) => setStock(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm font-bold text-[#000000] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  Stock mínimo / Alerta ({unit})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="Ej. 2"
+                  value={minStock}
+                  onChange={(e) => setMinStock(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-amber-50/40 text-sm font-bold text-[#000000] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -375,6 +462,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                       <th className="py-2.5 px-3 min-w-[160px]">Ingrediente activo</th>
                       <th className="py-2.5 px-3 min-w-[150px]">Objetivo</th>
                       <th className="py-2.5 px-3">Presentación</th>
+                      <th className="py-2.5 px-3 text-right">Stock / Mínimo</th>
                       <th className="py-2.5 px-3 text-right">Costo presentación</th>
                       <th className="py-2.5 px-3 text-right">Costo de la dosis</th>
                       <th className="py-2.5 px-4 text-right">Editar</th>
@@ -386,8 +474,17 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                       const eff = resolveEffectivePurchaseCost(item, supplyPurchases);
                       const min = getMinimumUnitCost(eff.unitCost, eff.unit, pres);
                       const refDose = calculateReferenceDoseCost(item, supplyPurchases);
+                      const isLowStock =
+                        !item.id.startsWith('pricelist:') &&
+                        Number(item.minStock || 0) > 0 &&
+                        Number(item.stock || 0) <= Number(item.minStock || 0);
                       return (
-                        <tr key={item.id} className="hover:bg-[#FAF8F5]/70 transition-colors">
+                        <tr
+                          key={item.id}
+                          className={`transition-colors ${
+                            isLowStock ? 'bg-amber-50/50 hover:bg-amber-50' : 'hover:bg-[#FAF8F5]/70'
+                          }`}
+                        >
                           <td className="py-2.5 px-4">
                             <div className="font-bold text-[#000000]">{item.name}</div>
                             {item.id.startsWith('pricelist:') && (
@@ -409,6 +506,27 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                           </td>
                           <td className="py-2.5 px-3 text-xs font-medium text-stone-700 whitespace-nowrap">
                             {pres === 'polvo' ? 'Polvo' : 'Líquido'} ({eff.unit})
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            {item.id.startsWith('pricelist:') ? (
+                              <span className="text-[11px] text-stone-400">Sin alta en almacén</span>
+                            ) : (
+                              <div>
+                                <div
+                                  className={`font-extrabold tabular-nums ${
+                                    isLowStock ? 'text-rose-700' : 'text-[#535B28]'
+                                  }`}
+                                >
+                                  {Number(item.stock || 0).toFixed(2)} {item.unit}
+                                </div>
+                                <div className="text-[11px] text-stone-500 tabular-nums">
+                                  Mín: {Number(item.minStock || 0)} {item.unit}
+                                  {isLowStock && (
+                                    <span className="ml-1 font-bold text-amber-700">· Reabastecer</span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-3 text-right font-semibold text-[#000000] tabular-nums whitespace-nowrap">
                             {formatMoneyMXN(eff.unitCost)} / {eff.unit}
@@ -444,7 +562,7 @@ export const AgrochemicalsCatalogPanel: React.FC<AgrochemicalsCatalogPanelProps>
                     })}
                     {agrochemicals.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-sm text-stone-500">
+                        <td colSpan={8} className="py-8 text-center text-sm text-stone-500">
                           No se encontraron agroquímicos con esa búsqueda.
                         </td>
                       </tr>

@@ -1209,38 +1209,62 @@ export const mapRemissionNoteToDb = (n: RemissionNote) => ({
   updated_at: new Date().toISOString(),
 });
 
-export const mapRemissionNoteFromDb = (r: any): RemissionNote => ({
-  id: String(r.id),
-  folio: r.folio || '',
-  noteDate: r.note_date || r.sale_date || '',
-  loadId: r.load_id || undefined,
-  loadFolio: r.load_folio || undefined,
-  salesPointId: r.sales_point_id || '',
-  salesPointName: r.sales_point_name || '',
-  clientId: r.client_id || '',
-  clientName: r.client_name || '',
-  clientPhone: r.client_phone || '',
-  sellerUserId: r.seller_user_id || undefined,
-  sellerName: r.seller_name || r.driver_name || '',
-  ownerName: r.owner_name || undefined,
-  rows: Array.isArray(r.rows) ? r.rows : [],
-  totalPackages: Number(r.total_packages || 0),
-  totalAmount: Number(r.total_amount || 0),
-  paymentMethod:
+export const mapRemissionNoteFromDb = (r: any): RemissionNote => {
+  const totalAmount = Number(r.total_amount || 0);
+  const paymentMethod: RemissionNote['paymentMethod'] =
     r.payment_method === 'credito' || r.payment_method === 'deposito'
       ? r.payment_method
-      : 'contado',
-  paymentStatus:
-    r.payment_status === 'pendiente' || r.payment_status === 'parcial'
-      ? r.payment_status
-      : 'pagado',
-  paidAmount: Number(r.paid_amount || 0),
-  balanceDue: Number(r.balance_due || 0),
-  deductsInventory: Boolean(r.deducts_inventory),
-  notes: r.notes || undefined,
-  createdAt: r.created_at || '',
-  updatedAt: r.updated_at || undefined,
-});
+      : 'contado';
+  const rawPaid = r.paid_amount !== undefined && r.paid_amount !== null ? Number(r.paid_amount) : 0;
+  const paidAmount =
+    paymentMethod === 'credito'
+      ? Math.min(totalAmount, Math.max(0, Number.isFinite(rawPaid) ? rawPaid : 0))
+      : rawPaid > 0
+      ? Math.min(totalAmount, rawPaid)
+      : totalAmount;
+  const computedBalance = Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
+  const rawBalance = r.balance_due !== undefined && r.balance_due !== null ? Number(r.balance_due) : computedBalance;
+  const balanceDue =
+    paymentMethod === 'credito'
+      ? Math.max(computedBalance, Number.isFinite(rawBalance) ? Math.min(totalAmount, Math.max(0, rawBalance)) : 0)
+      : Math.max(0, Number.isFinite(rawBalance) ? rawBalance : computedBalance);
+
+  let paymentStatus: RemissionNote['paymentStatus'];
+  if (balanceDue > 0.01) {
+    paymentStatus = paidAmount > 0.01 ? 'parcial' : 'pendiente';
+  } else if (r.payment_status === 'pendiente' || r.payment_status === 'parcial') {
+    paymentStatus = r.payment_status;
+  } else {
+    paymentStatus = 'pagado';
+  }
+
+  return {
+    id: String(r.id),
+    folio: r.folio || '',
+    noteDate: r.note_date || r.sale_date || '',
+    loadId: r.load_id || undefined,
+    loadFolio: r.load_folio || undefined,
+    salesPointId: r.sales_point_id || '',
+    salesPointName: r.sales_point_name || '',
+    clientId: r.client_id || '',
+    clientName: r.client_name || '',
+    clientPhone: r.client_phone || '',
+    sellerUserId: r.seller_user_id || undefined,
+    sellerName: r.seller_name || r.driver_name || '',
+    ownerName: r.owner_name || undefined,
+    rows: Array.isArray(r.rows) ? r.rows : [],
+    totalPackages: Number(r.total_packages || 0),
+    totalAmount,
+    paymentMethod,
+    paymentStatus,
+    paidAmount,
+    balanceDue,
+    deductsInventory: Boolean(r.deducts_inventory),
+    notes: r.notes || undefined,
+    createdAt: r.created_at || '',
+    updatedAt: r.updated_at || undefined,
+  };
+};
 
 export const mapClientPaymentToDb = (p: ClientPayment) => ({
   id: p.id,

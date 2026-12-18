@@ -22,13 +22,20 @@
     <script>
       (function () {
         try {
-          var p = window.location.pathname || '';
+          var p = (window.location.pathname || '').replace(/\/+/g, '/').replace(/\/+$/, '').toLowerCase();
           var s = window.location.search || '';
-          var isPos = /^\/+pos(\/|$)/i.test(p) || /[?&]portal=pos(&|$)/i.test(s);
-          if (isPos) {
-            var m = document.getElementById('app-manifest-link');
+          var m = document.getElementById('app-manifest-link');
+          var t = document.getElementById('apple-title-meta');
+          if (p === '/pos-1' || p.indexOf('/pos-1/') === 0 || /[?&]portal=pos-1(&|$)/i.test(s)) {
+            if (m) m.setAttribute('href', '/pos-1-manifest.webmanifest');
+            if (t) t.setAttribute('content', 'POS 1 México');
+            document.title = 'Aroma Flower POS 1 · Mercado México';
+          } else if (p === '/pos-2' || p.indexOf('/pos-2/') === 0 || /[?&]portal=pos-2(&|$)/i.test(s)) {
+            if (m) m.setAttribute('href', '/pos-2-manifest.webmanifest');
+            if (t) t.setAttribute('content', 'POS 2 Puebla');
+            document.title = 'Aroma Flower POS 2 · Mercado Puebla';
+          } else if (/^\/pos(\/|$)/i.test(p) || /[?&]portal=pos(&|$)/i.test(s)) {
             if (m) m.setAttribute('href', '/pos-manifest.webmanifest');
-            var t = document.getElementById('apple-title-meta');
             if (t) t.setAttribute('content', 'Aroma POS');
             document.title = 'Aroma Flower POS - Punto de Venta';
           }

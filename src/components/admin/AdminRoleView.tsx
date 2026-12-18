@@ -26,6 +26,7 @@ import {
   AppUserRole,
   DEFAULT_PRODUCTION_MODULES,
   ROLE_BITACORA_MODULES,
+  ROLE_INSUMOS_MODULES,
   ROLE_POS_MODULES,
   ROLE_VENTAS_MODULES,
   getUserRoleDisplayInfo,
@@ -62,7 +63,7 @@ export const AdminRoleView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<AppUserRole>('produccion');
   const [accessMode, setAccessMode] = useState<
-    'full' | 'rol_ventas' | 'rol_pos' | 'rol_bitacora' | 'custom'
+    'full' | 'rol_ventas' | 'rol_pos' | 'rol_bitacora' | 'rol_insumos' | 'custom'
   >('rol_bitacora');
   const [selectedModules, setSelectedModules] = useState<AppModuleId[]>([...ROLE_BITACORA_MODULES]);
   const [jobTitle, setJobTitle] = useState('');
@@ -73,16 +74,17 @@ export const AdminRoleView: React.FC = () => {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [copiedPosLink, setCopiedPosLink] = useState(false);
-  const posPortalUrl = getPosPortalUrl();
+  const [copiedPosKey, setCopiedPosKey] = useState<'pos-1' | 'pos-2' | null>(null);
+  const pos1PortalUrl = getPosPortalUrl('pos-1');
+  const pos2PortalUrl = getPosPortalUrl('pos-2');
 
-  const handleCopyPosLink = async () => {
+  const handleCopyPosLink = async (instance: 'pos-1' | 'pos-2', url: string) => {
     try {
-      await navigator.clipboard.writeText(posPortalUrl);
-      setCopiedPosLink(true);
-      setTimeout(() => setCopiedPosLink(false), 2500);
+      await navigator.clipboard.writeText(url);
+      setCopiedPosKey(instance);
+      setTimeout(() => setCopiedPosKey(null), 2500);
     } catch {
-      setFeedback(`Enlace POS: ${posPortalUrl}`);
+      setFeedback(`Enlace ${instance.toUpperCase()}: ${url}`);
       setTimeout(() => setFeedback(null), 4000);
     }
   };
@@ -121,7 +123,7 @@ export const AdminRoleView: React.FC = () => {
   }, [dailyProductions, aromaProducts, appUsers, payrollEmployees, payrollWeeks, employeeAdjustments, suppliers, supplierPayments, today]);
 
   const applyAccessPreset = (
-    preset: 'full' | 'rol_ventas' | 'rol_pos' | 'rol_bitacora' | 'custom'
+    preset: 'full' | 'rol_ventas' | 'rol_pos' | 'rol_bitacora' | 'rol_insumos' | 'custom'
   ) => {
     setAccessMode(preset);
     if (preset === 'full') {
@@ -136,6 +138,9 @@ export const AdminRoleView: React.FC = () => {
     } else if (preset === 'rol_bitacora') {
       setRole('produccion');
       setSelectedModules([...ROLE_BITACORA_MODULES]);
+    } else if (preset === 'rol_insumos') {
+      setRole('produccion');
+      setSelectedModules([...ROLE_INSUMOS_MODULES]);
     } else {
       setRole('produccion');
       if (selectedModules.length === 0) {
@@ -182,6 +187,9 @@ export const AdminRoleView: React.FC = () => {
     } else if (info.roleId === 'bitacora') {
       setAccessMode('rol_bitacora');
       setSelectedModules(mods.length > 0 ? mods : [...ROLE_BITACORA_MODULES]);
+    } else if (info.roleId === 'insumos') {
+      setAccessMode('rol_insumos');
+      setSelectedModules(mods.length > 0 ? mods : [...ROLE_INSUMOS_MODULES]);
     } else if (info.roleId === 'ventas') {
       setAccessMode('rol_ventas');
       setSelectedModules(mods.length > 0 ? mods : [...ROLE_VENTAS_MODULES]);
@@ -353,56 +361,87 @@ export const AdminRoleView: React.FC = () => {
         </div>
       </div>
 
-      {/* Dedicated POS Portal Direct Link Bar */}
-      <div className="bg-white rounded-2xl border border-[#C3A25D]/45 shadow-xs p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
+      {/* Dedicated Independent POS Portals: POS 1 (Mercado México) & POS 2 (Mercado Puebla) */}
+      <div className="bg-white rounded-2xl border border-[#C3A25D]/45 shadow-xs p-4 sm:p-5 space-y-3">
+        <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#5C1125] text-[#C3A25D] flex items-center justify-center shrink-0">
             <Store className="w-5 h-5" />
           </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm sm:text-base font-extrabold text-[#000000]">
-                Enlace Directo para Tablets de Caja POS (Sin Contraseña)
-              </h2>
-              <span className="px-2 py-0.5 rounded-md bg-[#fbf2f4] border border-[#ebccd4] text-[10px] font-black text-[#5C1125] uppercase">
-                Acceso Directo /pos
-              </span>
-            </div>
+          <div>
+            <h2 className="text-sm sm:text-base font-extrabold text-[#000000]">
+              Enlaces Independientes para Tablets de Caja POS (Sin Contraseña)
+            </h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              Abre este enlace en las tablets de Punto de Venta e instálalo como app: entra directo a cobrar sin pedir usuario ni contraseña y con botones grandes para adultos mayores.
+              Cada punto de venta tiene su propio enlace, folios y corte del día aislados para que las ventas de Mercado México y Mercado Puebla nunca se mezclen.
             </p>
-            <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-stone-200 text-xs font-mono font-semibold text-[#5C1125] max-w-full overflow-x-auto">
-              <Link2 className="w-3.5 h-3.5 shrink-0 text-[#8a6d2b]" />
-              <span className="truncate">{posPortalUrl}</span>
-            </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleCopyPosLink}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs font-bold shadow-xs transition cursor-pointer"
-          >
-            {copiedPosLink ? (
-              <>
-                <Check className="w-4 h-4 text-[#C3A25D]" />
-                <span>¡Enlace copiado!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-4 h-4 text-[#C3A25D]" />
-                <span>Copiar enlace POS</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => switchPortal('pos')}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] hover:bg-[#f6efdc] text-[#000000] border border-[#C3A25D]/60 text-xs font-bold transition cursor-pointer"
-          >
-            <Store className="w-4 h-4 text-[#5C1125]" />
-            <span>Abrir Portal POS</span>
-          </button>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {(
+            [
+              {
+                key: 'pos-1' as const,
+                title: 'POS 1 — Mercado México',
+                badge: 'Acceso Directo /pos-1',
+                subtitle: 'Central de Abastos CDMX · Folios POS1 · Usuario: pos1',
+                url: pos1PortalUrl,
+              },
+              {
+                key: 'pos-2' as const,
+                title: 'POS 2 — Mercado Puebla',
+                badge: 'Acceso Directo /pos-2',
+                subtitle: 'Mercado Puebla · Folios POS2 · Usuario: pos2',
+                url: pos2PortalUrl,
+              },
+            ] as const
+          ).map((item) => (
+            <div
+              key={item.key}
+              className="rounded-xl border border-stone-200 bg-[#FAF8F5] p-3.5 flex flex-col justify-between gap-2.5"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-black text-[#000000]">{item.title}</span>
+                  <span className="px-2 py-0.5 rounded-md bg-[#fbf2f4] border border-[#ebccd4] text-[10px] font-black text-[#5C1125] uppercase">
+                    {item.badge}
+                  </span>
+                </div>
+                <p className="text-[11px] font-medium text-stone-500">{item.subtitle}</p>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-xs font-mono font-semibold text-[#5C1125] max-w-full overflow-x-auto">
+                  <Link2 className="w-3.5 h-3.5 shrink-0 text-[#8a6d2b]" />
+                  <span className="truncate">{item.url}</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyPosLink(item.key, item.url)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#5C1125] hover:bg-[#3f0918] text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                >
+                  {copiedPosKey === item.key ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#C3A25D]" />
+                      <span>¡Copiado!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-[#C3A25D]" />
+                      <span>Copiar enlace</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchPortal(item.key)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#f6efdc] text-[#000000] border border-[#C3A25D]/60 text-xs font-bold transition cursor-pointer"
+                >
+                  <Store className="w-3.5 h-3.5 text-[#5C1125]" />
+                  <span>Abrir {item.key.toUpperCase()}</span>
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -543,6 +582,7 @@ export const AdminRoleView: React.FC = () => {
                   { id: 'rol_ventas', label: 'Rol Ventas' },
                   { id: 'rol_pos', label: 'Rol POS (Caja + Dashboard)' },
                   { id: 'rol_bitacora', label: 'Rol Bitácora' },
+                  { id: 'rol_insumos', label: 'Rol Insumos e Inventarios' },
                   { id: 'custom', label: 'Personalizado' },
                 ] as const
               ).map((preset) => (
@@ -563,7 +603,7 @@ export const AdminRoleView: React.FC = () => {
 
             {accessMode === 'full' ? (
               <p className="text-[11px] text-[#535B28] bg-[#f7f8f2] border border-[#dce4bf] rounded-xl px-3 py-2 font-medium">
-                Este usuario tendrá <strong>acceso completo</strong> a todos los módulos y a los 4 roles (Admin, Ventas, POS y Bitácora).
+                Este usuario tendrá <strong>acceso completo</strong> a todos los módulos y roles (Admin, Ventas, POS, Bitácora e Insumos).
               </p>
             ) : (
               <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">

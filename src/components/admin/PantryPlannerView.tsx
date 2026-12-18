@@ -184,6 +184,7 @@ export const PantryPlannerView: React.FC = () => {
     deletePantryWeeklyPurchase,
     restoreDefaultPantryData,
     monthlyBudgetConfig,
+    saveMonthlyBudgetConfig,
     refreshFromSupabase,
   } = useGreenhouse();
 
@@ -280,7 +281,55 @@ export const PantryPlannerView: React.FC = () => {
     return Number(cat?.monthlyBudget || 19200);
   }, [monthlyBudgetConfig]);
 
-  const weeklyBudgetTarget = useMemo(() => monthlyPantryBudget / 4, [monthlyPantryBudget]);
+  const weeklyBudgetTarget = useMemo(() => Number((monthlyPantryBudget / 4).toFixed(2)), [monthlyPantryBudget]);
+
+  // Inline editable weekly budget configuration
+  const [editingWeeklyBudget, setEditingWeeklyBudget] = useState(false);
+  const [weeklyBudgetInput, setWeeklyBudgetInput] = useState<string>('');
+  const [savingWeeklyBudget, setSavingWeeklyBudget] = useState(false);
+
+  const handleOpenWeeklyBudgetEdit = () => {
+    setWeeklyBudgetInput(String(weeklyBudgetTarget));
+    setEditingWeeklyBudget(true);
+  };
+
+  const handleSaveWeeklyBudget = async () => {
+    const parsed = Number(String(weeklyBudgetInput).replace(/,/g, ''));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setFeedback({ type: 'error', text: 'Ingresa un presupuesto semanal válido mayor a $0.' });
+      return;
+    }
+    setSavingWeeklyBudget(true);
+    const nextMonthly = Math.round(parsed * 4 * 100) / 100;
+    const hasCat = monthlyBudgetConfig.categories.some((c) => c.key === 'gastos_directos_despensa');
+    const nextCategories = hasCat
+      ? monthlyBudgetConfig.categories.map((c) =>
+          c.key === 'gastos_directos_despensa' ? { ...c, monthlyBudget: nextMonthly } : c
+        )
+      : [
+          ...monthlyBudgetConfig.categories,
+          {
+            key: 'gastos_directos_despensa',
+            label: 'Gastos directos (despensa)',
+            description: 'Presupuesto semanal y mensual de cocina y despensa',
+            group: 'directo' as const,
+            monthlyBudget: nextMonthly,
+          },
+        ];
+
+    const res = await saveMonthlyBudgetConfig({
+      ...monthlyBudgetConfig,
+      categories: nextCategories,
+    });
+    setSavingWeeklyBudget(false);
+    setEditingWeeklyBudget(false);
+    setFeedback({
+      type: 'success',
+      text: res.cloudSynced
+        ? `Presupuesto semanal actualizado a ${fmtMoney(parsed)} (mensual ${fmtMoney(nextMonthly)}) y sincronizado.`
+        : `Presupuesto semanal actualizado localmente a ${fmtMoney(parsed)}.`,
+    });
+  };
 
   // Compute live scaled shopping list
   const computedLines = useMemo<PantryPurchaseLine[]>(() => {
@@ -960,16 +1009,113 @@ export const PantryPlannerView: React.FC = () => {
       {/* ==================== TAB 1: PLANEADOR SEMANAL AUTOMÁTICO ==================== */}
       {activeTab === 'planner' && selectedMenu && (
         <div className="space-y-6">
+          {/* Over-Budget Visual Alert Banner */}
+          {weeklyBudgetTarget > 0 && plannerTotals.totalAmount > weeklyBudgetTarget && (
+            <div
+              role="alert"
+              className="rounded-2xl border-2 border-rose-500 bg-rose-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#5C1125] text-white flex items-center justify-center shrink-0">
+                  <AlertCircle className="w-5 h-5 text-[#C3A25D]" />
+                </div>
+                <div>
+                  <p className="text-sm sm:text-base font-black text-[#5C1125]">
+                    ¡Alerta! El pedido semanal supera el presupuesto establecido
+                  </p>
+                  <p className="text-xs sm:text-sm text-rose-900 mt-0.5 leading-relaxed">
+                    Presupuesto semanal: <strong className="tabular-nums">{fmtMoney(weeklyBudgetTarget)}</strong> · Pedido actual:{' '}
+                    <strong className="tabular-nums">{fmtMoney(plannerTotals.totalAmount)}</strong> · Excedente:{' '}
+                    <strong className="tabular-nums text-rose-700">
+                      +{fmtMoney(plannerTotals.totalAmount - weeklyBudgetTarget)} (
+                      {(((plannerTotals.totalAmount - weeklyBudgetTarget) / weeklyBudgetTarget) * 100).toFixed(1)}% arriba)
+                    </strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenWeeklyBudgetEdit}
+                className="h-9 px-3.5 rounded-xl bg-white hover:bg-rose-100 border border-rose-300 text-[#5C1125] text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Ajustar presupuesto semanal
+              </button>
+            </div>
+          )}
+
           {/* KPI Strip (Flat single-elevation) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-xl border border-stone-200 p-4">
-              <p className="text-xs font-semibold text-stone-500">Total Estimado / Real Semana</p>
+            <div
+              className={`rounded-xl border p-4 ${
+                weeklyBudgetTarget > 0 && plannerTotals.totalAmount > weeklyBudgetTarget
+                  ? 'bg-rose-50/70 border-rose-400'
+                  : 'bg-white border-stone-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-stone-600">Total Estimado / Real Semana</p>
+                {weeklyBudgetTarget > 0 && plannerTotals.totalAmount > weeklyBudgetTarget && (
+                  <span className="px-2 py-0.5 rounded-md bg-[#5C1125] text-white text-[10px] font-black uppercase">
+                    Excedido
+                  </span>
+                )}
+              </div>
               <p className="text-2xl font-black text-[#5C1125] tabular-nums mt-1">
                 {fmtMoney(plannerTotals.totalAmount)}
               </p>
-              <p className="text-xs text-stone-500 mt-1 tabular-nums">
-                Meta semanal: {fmtMoney(weeklyBudgetTarget)} ({weeklyBudgetTarget > 0 ? ((plannerTotals.totalAmount / weeklyBudgetTarget) * 100).toFixed(0) : 0}%)
-              </p>
+              {editingWeeklyBudget ? (
+                <div className="mt-2 flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    step="any"
+                    value={weeklyBudgetInput}
+                    onChange={(e) => setWeeklyBudgetInput(e.target.value)}
+                    placeholder="Ej. 4800"
+                    className="w-28 h-8 px-2 rounded-lg border border-[#5C1125] bg-white text-xs font-bold text-[#000000] tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingWeeklyBudget}
+                    onClick={handleSaveWeeklyBudget}
+                    className="h-8 px-2.5 rounded-lg bg-[#535B28] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {savingWeeklyBudget ? '...' : 'Guardar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingWeeklyBudget(false)}
+                    className="h-8 px-2 rounded-lg border border-stone-300 bg-white text-stone-600 text-[11px] font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p
+                    className={`text-xs tabular-nums font-semibold ${
+                      weeklyBudgetTarget > 0 && plannerTotals.totalAmount > weeklyBudgetTarget
+                        ? 'text-rose-700'
+                        : 'text-stone-500'
+                    }`}
+                  >
+                    Meta: {fmtMoney(weeklyBudgetTarget)} (
+                    {weeklyBudgetTarget > 0
+                      ? ((plannerTotals.totalAmount / weeklyBudgetTarget) * 100).toFixed(0)
+                      : 0}
+                    %)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOpenWeeklyBudgetEdit}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#5C1125] hover:underline cursor-pointer"
+                    title="Configurar o modificar presupuesto semanal de despensa"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    <span>Editar meta</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="bg-white rounded-xl border border-stone-200 p-4">
@@ -993,12 +1139,12 @@ export const PantryPlannerView: React.FC = () => {
             </div>
 
             <div className="bg-white rounded-xl border border-stone-200 p-4">
-              <p className="text-xs font-semibold text-stone-500">Referencia Mensual Despensa</p>
+              <p className="text-xs font-semibold text-stone-500">Presupuesto Mensual Despensa</p>
               <p className="text-2xl font-black text-[#000000] tabular-nums mt-1">
                 {fmtMoney(monthlyPantryBudget)}
               </p>
               <p className="text-xs text-stone-500 mt-1">
-                Gastos directos · Menú {selectedMenu.title}
+                4 semanas · Menú {selectedMenu.title}
               </p>
             </div>
           </div>

@@ -1094,7 +1094,8 @@ export const INITIAL_AROMA_PRODUCTS: AromaProduct[] = [
   { id: 'prod-gotcha', name: 'GOTCHA', captureMode: 'lar_med_chi', sortOrder: 20, active: true, createdAt: '2026-11-09 08:00' },
   { id: 'prod-inglesa', name: 'INGLESA', captureMode: 'lar_med_chi', sortOrder: 21, active: true, createdAt: '2026-11-09 08:00' },
   { id: 'prod-combinados', name: 'COMBINADOS', captureMode: 'lar_med_chi', sortOrder: 22, active: true, createdAt: '2026-11-09 08:00' },
-  { id: 'prod-std-y-mol', name: 'STD Y MOL', captureMode: 'direct_total', sortOrder: 23, active: true, createdAt: '2026-11-09 08:00' },
+  { id: 'prod-estandar', name: 'ESTÁNDAR', captureMode: 'direct_total', sortOrder: 23, active: true, createdAt: '2026-11-09 08:00' },
+  { id: 'prod-molote', name: 'MOLOTE', captureMode: 'direct_total', sortOrder: 24, active: true, createdAt: '2026-11-09 08:00' },
 ];
 
 export const INITIAL_DAILY_PRODUCTIONS: DailyProductionEntry[] = [
@@ -1284,6 +1285,38 @@ export const INITIAL_APP_USERS: AppUser[] = [
     active: true,
     createdAt: '2026-11-18 05:00',
     updatedAt: '2026-11-18 05:00',
+  },
+  {
+    id: 'usr-pos-1',
+    fullName: 'POS 1 · Mercado México',
+    username: 'pos1',
+    password: 'Chevropar#1970',
+    role: 'produccion',
+    allowedModules: ['pos_caja', 'ventas_operacion', 'produccion_dia', 'resumen_ventas'],
+    jobTitle: 'Caja POS 1 (Mercado México)',
+    department: 'POS 1 - Mercado México',
+    email: '',
+    phone: '',
+    notes: 'Punto de Venta independiente POS 1 para Mercado México (Central de Abastos CDMX).',
+    active: true,
+    createdAt: '2026-12-17 08:00',
+    updatedAt: '2026-12-17 08:00',
+  },
+  {
+    id: 'usr-pos-2',
+    fullName: 'POS 2 · Mercado Puebla',
+    username: 'pos2',
+    password: 'Chevropar#1970',
+    role: 'produccion',
+    allowedModules: ['pos_caja', 'ventas_operacion', 'produccion_dia', 'resumen_ventas'],
+    jobTitle: 'Caja POS 2 (Mercado Puebla)',
+    department: 'POS 2 - Mercado Puebla',
+    email: '',
+    phone: '',
+    notes: 'Punto de Venta independiente POS 2 para Mercado Puebla.',
+    active: true,
+    createdAt: '2026-12-17 08:00',
+    updatedAt: '2026-12-17 08:00',
   },
 ];
 

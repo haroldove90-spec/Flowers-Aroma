@@ -15,8 +15,12 @@ import {
 import {
   BITACORA_ACTIVITY_SUGGESTIONS,
   BITACORA_MODULES,
+  BITACORA_UNIT_GENERAL_MODULES,
+  BITACORA_UNITS,
   BitacoraEntry,
   BitacoraStatus,
+  getUnitFromBitacoraScope,
+  isGeneralUnitScope,
 } from '../../types/greenhouse';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
@@ -198,14 +202,22 @@ export const CulturalLaborTable: React.FC = () => {
     return list;
   }, [customActivities, culturalEntries]);
 
-  // Filtered rows according to active date & module filters
+  // Filtered rows according to active date & module/unit filters
   const filteredEntries = useMemo(() => {
     return culturalEntries.filter((entry) => {
       if (!showAllDates && selectedDate && entry.entryDate !== selectedDate) {
         return false;
       }
-      if (selectedModule !== 'TODOS' && normalizeTlapizacoName(entry.moduleName) !== selectedModule) {
-        return false;
+      if (selectedModule !== 'TODOS') {
+        const normalizedMod = normalizeTlapizacoName(entry.moduleName);
+        if (selectedModule.startsWith('UNIDAD:')) {
+          const targetUnit = selectedModule.replace('UNIDAD:', '');
+          if (getUnitFromBitacoraScope(normalizedMod) !== targetUnit) {
+            return false;
+          }
+        } else if (normalizedMod !== selectedModule) {
+          return false;
+        }
       }
       return true;
     });
@@ -302,11 +314,27 @@ export const CulturalLaborTable: React.FC = () => {
     }
   };
 
-  // Add new editable row downward preserving selected date & module
-  const handleAddActivity = async () => {
+  // Add new editable row downward preserving selected date & module (or general by unit)
+  const handleAddActivity = async (forceGeneralUnit = false) => {
     const targetDate = selectedDate || todayIso;
-    const defaultModule =
-      selectedModule !== 'TODOS' ? selectedModule : BITACORA_MODULES[0];
+    let defaultModule: string = BITACORA_MODULES[0];
+    if (forceGeneralUnit) {
+      const activeUnit = selectedModule.startsWith('UNIDAD:')
+        ? selectedModule.replace('UNIDAD:', '')
+        : getUnitFromBitacoraScope(selectedModule);
+      defaultModule =
+        BITACORA_UNIT_GENERAL_MODULES.find((m) => activeUnit && m.startsWith(activeUnit)) ||
+        BITACORA_UNIT_GENERAL_MODULES[0];
+    } else if (selectedModule !== 'TODOS') {
+      if (selectedModule.startsWith('UNIDAD:')) {
+        const activeUnit = selectedModule.replace('UNIDAD:', '');
+        defaultModule =
+          BITACORA_UNIT_GENERAL_MODULES.find((m) => m.startsWith(activeUnit)) ||
+          BITACORA_MODULES[0];
+      } else {
+        defaultModule = selectedModule;
+      }
+    }
     const maxSortOrder = culturalEntries.reduce(
       (max, item) => Math.max(max, Number(item.sortOrder || 0)),
       0
@@ -570,12 +598,28 @@ export const CulturalLaborTable: React.FC = () => {
                 onChange={(e) => setSelectedModule(e.target.value)}
                 className="h-10 px-3 pr-8 rounded-xl border border-stone-300 bg-white text-sm font-medium text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125] transition"
               >
-                <option value="TODOS">Todos los módulos</option>
-                {BITACORA_MODULES.map((mod) => (
-                  <option key={mod} value={mod}>
-                    {mod}
-                  </option>
-                ))}
+                <option value="TODOS">Todas las unidades y módulos</option>
+                <optgroup label="Ver por Unidad Completa (General + Módulos)">
+                  {BITACORA_UNITS.map((unit) => (
+                    <option key={`unit-${unit}`} value={`UNIDAD:${unit}`}>
+                      Unidad {unit} (Completa)
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Solo Actividad General por Unidad">
+                  {BITACORA_UNIT_GENERAL_MODULES.map((mod) => (
+                    <option key={mod} value={mod}>
+                      {mod}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Por Módulo Individual">
+                  {BITACORA_MODULES.map((mod) => (
+                    <option key={mod} value={mod}>
+                      {mod}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
 
@@ -614,7 +658,16 @@ export const CulturalLaborTable: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={handleAddActivity}
+              onClick={() => handleAddActivity(true)}
+              className="h-10 px-3.5 rounded-xl bg-[#535B28] hover:bg-[#41471e] active:scale-[0.99] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+              title="Registrar una sola actividad para toda la unidad sin duplicar por módulo"
+            >
+              <Plus className="w-4 h-4 text-[#C3A25D] stroke-[2.5px]" />
+              <span>Actividad general por unidad</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddActivity(false)}
               className="h-10 px-4 rounded-xl bg-[#5C1125] hover:bg-[#460c1b] active:scale-[0.99] text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
             >
               <Plus className="w-4 h-4 text-[#C3A25D] stroke-[2.5px]" />
@@ -666,11 +719,19 @@ export const CulturalLaborTable: React.FC = () => {
             <div className="flex items-center justify-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={handleAddActivity}
+                onClick={() => handleAddActivity(true)}
+                className="h-10 px-4 rounded-xl bg-[#535B28] hover:bg-[#41471e] text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4 text-[#C3A25D]" />
+                <span>+ Actividad general por unidad</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddActivity(false)}
                 className="h-10 px-4 rounded-xl bg-[#5C1125] hover:bg-[#460c1b] text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 text-[#C3A25D]" />
-                <span>+ Agregar primera actividad</span>
+                <span>+ Agregar por módulo</span>
               </button>
               {culturalEntries.length > 0 && !showAllDates && (
                 <button
@@ -727,22 +788,40 @@ export const CulturalLaborTable: React.FC = () => {
                           />
                         </td>
 
-                        {/* 2. Módulo */}
+                        {/* 2. Módulo o Unidad General */}
                         <td className="py-3 px-3">
                           <select
-                            aria-label="Módulo agrícola"
+                            aria-label="Módulo agrícola o unidad general"
                             value={row.moduleName}
                             onChange={(e) =>
                               commitRowUpdate(row, { moduleName: e.target.value }, true)
                             }
-                            className="w-full h-10 px-2.5 rounded-lg border border-stone-200 bg-white text-sm font-medium text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                            className={`w-full h-10 px-2.5 rounded-lg border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125] ${
+                              isGeneralUnitScope(row.moduleName)
+                                ? 'border-[#535B28]/60 bg-[#f7f8f2] text-[#3e451c] font-bold'
+                                : 'border-stone-200 bg-white text-[#000000]'
+                            }`}
                           >
-                            {BITACORA_MODULES.map((mod) => (
-                              <option key={mod} value={mod}>
-                                {mod}
-                              </option>
-                            ))}
+                            <optgroup label="Actividad General por Unidad (Todos sus módulos)">
+                              {BITACORA_UNIT_GENERAL_MODULES.map((mod) => (
+                                <option key={mod} value={mod}>
+                                  {mod}
+                                </option>
+                              ))}
+                            </optgroup>
+                            <optgroup label="Módulo Individual">
+                              {BITACORA_MODULES.map((mod) => (
+                                <option key={mod} value={mod}>
+                                  {mod}
+                                </option>
+                              ))}
+                            </optgroup>
                           </select>
+                          {isGeneralUnitScope(row.moduleName) && (
+                            <span className="mt-1 inline-block text-[10px] font-bold text-[#535B28]">
+                              Aplica a toda la unidad sin duplicar módulos
+                            </span>
+                          )}
                         </td>
 
                         {/* 3. Actividad (Menú con las 17 labores + opción de agregar nueva) */}
@@ -1100,20 +1179,33 @@ export const CulturalLaborTable: React.FC = () => {
                       </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                          Módulo
+                          Unidad / Módulo
                         </label>
                         <select
                           value={row.moduleName}
                           onChange={(e) =>
                             commitRowUpdate(row, { moduleName: e.target.value }, true)
                           }
-                          className="w-full h-11 px-3 rounded-xl border border-stone-200 bg-white text-sm font-medium text-[#000000] focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125]"
+                          className={`w-full h-11 px-3 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#5C1125]/25 focus:border-[#5C1125] ${
+                            isGeneralUnitScope(row.moduleName)
+                              ? 'border-[#535B28]/60 bg-[#f7f8f2] text-[#3e451c] font-bold'
+                              : 'border-stone-200 bg-white text-[#000000]'
+                          }`}
                         >
-                          {BITACORA_MODULES.map((mod) => (
-                            <option key={mod} value={mod}>
-                              {mod}
-                            </option>
-                          ))}
+                          <optgroup label="Actividad General por Unidad">
+                            {BITACORA_UNIT_GENERAL_MODULES.map((mod) => (
+                              <option key={mod} value={mod}>
+                                {mod}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Módulo Individual">
+                            {BITACORA_MODULES.map((mod) => (
+                              <option key={mod} value={mod}>
+                                {mod}
+                              </option>
+                            ))}
+                          </optgroup>
                         </select>
                       </div>
                     </div>
@@ -1327,7 +1419,7 @@ export const CulturalLaborTable: React.FC = () => {
             <div className="px-4 sm:px-5 py-3 bg-[#FAF8F5] border-t border-stone-200 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={handleAddActivity}
+                onClick={() => handleAddActivity(false)}
                 className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#5C1125] hover:text-[#420b1a] transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />

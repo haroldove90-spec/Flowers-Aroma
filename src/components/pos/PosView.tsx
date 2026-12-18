@@ -32,6 +32,7 @@ import {
   Delete,
   Type,
   Menu,
+  Edit3,
 } from 'lucide-react';
 import { useGreenhouse } from '../../context/GreenhouseContext';
 import {
@@ -49,6 +50,12 @@ import {
 } from '../../data/posProductImages';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { exportClientPaymentReceiptPdf } from '../../utils/exportReports';
+import {
+  POS_INSTANCE_CONFIG,
+  getPosInstanceForUser,
+  noteBelongsToPosInstance,
+  resolveSalesPointForPosInstance,
+} from '../../utils/posPortal';
 
 type PosCaliber = 'lar' | 'med' | 'chi' | 'direct';
 type PosColorFilter = 'all' | 'rojas' | 'blancas' | 'rosas' | 'especiales' | 'combinados';
@@ -60,6 +67,7 @@ interface PosCartItem {
   caliber: PosCaliber;
   quantity: number;
   unitPrice: number;
+  priceText?: string;
   imageSrc: string;
   captureMode: AromaProduct['captureMode'];
 }
@@ -92,6 +100,7 @@ export const PosView: React.FC = () => {
   const {
     currentUser,
     isPosPortal,
+    posPortalInstance,
     aromaProducts,
     saveAromaProduct,
     generalInventory,
@@ -110,8 +119,27 @@ export const PosView: React.FC = () => {
 
   const isFullAdmin = hasFullAccess(currentUser);
   const isPosKioskMode = isPosPortal && !currentUser;
+
+  // Determine whether this tablet/session is strictly locked to POS 1 (Mercado México) or POS 2 (Mercado Puebla)
+  const lockedPosInstance: 'pos-1' | 'pos-2' | null = useMemo(() => {
+    if (posPortalInstance === 'pos-1' || posPortalInstance === 'pos-2') {
+      return posPortalInstance;
+    }
+    return getPosInstanceForUser(currentUser);
+  }, [posPortalInstance, currentUser]);
+
+  const lockedPosConfig = lockedPosInstance ? POS_INSTANCE_CONFIG[lockedPosInstance] : null;
+  const lockedSalesPoint = useMemo(
+    () =>
+      lockedPosInstance
+        ? resolveSalesPointForPosInstance(lockedPosInstance, salesPoints)
+        : undefined,
+    [lockedPosInstance, salesPoints]
+  );
+
   const operatorDisplayName =
-    currentUser?.fullName || (isPosKioskMode ? 'Caja POS (Tablet)' : 'Caja POS');
+    currentUser?.fullName ||
+    (lockedPosConfig ? lockedPosConfig.label : isPosKioskMode ? 'Caja POS (Tablet)' : 'Caja POS');
 
   // Extra-large text preference for older adults (persisted locally on tablet)
   const [largeText, setLargeText] = useState<boolean>(() => {
@@ -150,7 +178,7 @@ export const PosView: React.FC = () => {
   const [colorFilter, setColorFilter] = useState<PosColorFilter>('all');
   const [showPosMenu, setShowPosMenu] = useState(false);
   const [selectedSalesPointId, setSelectedSalesPointId] = useState<string>(
-    () => salesPoints[0]?.id || ''
+    () => lockedSalesPoint?.id || lockedPosConfig?.defaultSalesPointId || salesPoints[0]?.id || ''
   );
   const [adminEditMode, setAdminEditMode] = useState(false);
   const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
@@ -162,6 +190,7 @@ export const PosView: React.FC = () => {
   const [customClientName, setCustomClientName] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<RemissionPaymentMethod>('contado');
   const [cashInput, setCashInput] = useState<string>('');
+  const [showCreditAdvance, setShowCreditAdvance] = useState<boolean>(false);
   const [autoPrint80mm, setAutoPrint80mm] = useState<boolean>(false);
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'error'; msg: string } | null>(null);
@@ -178,26 +207,97 @@ export const PosView: React.FC = () => {
   const [isSavingAbono, setIsSavingAbono] = useState(false);
   const [lastAbonoReceipt, setLastAbonoReceipt] = useState<ClientPayment | null>(null);
 
+  // Strict POS-scoped RemissionNotes so POS 1 (Mercado México) and POS 2 (Mercado Puebla) never mix sales
+  const scopedRemissionNotes = useMemo(() => {
+    if (!lockedPosInstance) return remissionNotes;
+    return remissionNotes.filter((n) =>
+      noteBelongsToPosInstance(n, lockedPosInstance, lockedSalesPoint?.id || selectedSalesPointId)
+    );
+  }, [remissionNotes, lockedPosInstance, lockedSalesPoint, selectedSalesPointId]);
+
+  // Live pending balances per client computed directly from scoped notes so new credit sales appear immediately
+  const liveClientPendingMap = useMemo(() => {
+    const map = new Map<string, number>();
+    scopedRemissionNotes.forEach((n) => {
+      if (!n.clientId) return;
+      const due =
+        n.paymentMethod === 'credito'
+          ? Math.max(0, Number((Number(n.totalAmount || 0) - Number(n.paidAmount || 0)).toFixed(2)))
+          : Math.max(0, Number(n.balanceDue || 0));
+      if (due > 0.01) {
+        map.set(n.clientId, Number(((map.get(n.clientId) || 0) + due).toFixed(2)));
+      }
+    });
+    return map;
+  }, [scopedRemissionNotes]);
+
+  // Scoped client list for POS 1 / POS 2 (keeps each market's customers separate while allowing unlinked clients)
+  const posScopedClients = useMemo(() => {
+    if (!lockedPosInstance || !lockedPosConfig) return salesClients;
+    const otherCfg = POS_INSTANCE_CONFIG[lockedPosInstance === 'pos-1' ? 'pos-2' : 'pos-1'];
+    const norm = (s: string) =>
+      (s || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+
+    return salesClients.filter((c) => {
+      if (liveClientPendingMap.has(c.id)) return true;
+      const spId = c.defaultSalesPointId || '';
+      const spName = norm(c.defaultSalesPointName || '');
+      if (spId && (spId === lockedSalesPoint?.id || spId === lockedPosConfig.defaultSalesPointId)) {
+        return true;
+      }
+      if (lockedPosConfig.matchKeywords.some((kw) => spName.includes(norm(kw)))) {
+        return true;
+      }
+      if (
+        spId === otherCfg.defaultSalesPointId ||
+        otherCfg.matchKeywords.some((kw) => spName.includes(norm(kw)))
+      ) {
+        return false;
+      }
+      return !spId && !spName;
+    });
+  }, [salesClients, lockedPosInstance, lockedPosConfig, lockedSalesPoint, liveClientPendingMap]);
+
+  const getClientDisplayBalance = (clientId: string, fallbackBalance?: number): number => {
+    if (lockedPosInstance) {
+      return liveClientPendingMap.get(clientId) || 0;
+    }
+    const fromNotes = liveClientPendingMap.get(clientId) || 0;
+    return Math.max(fromNotes, Number(fallbackBalance || 0));
+  };
+
   const clientsWithBalanceCount = useMemo(
-    () => salesClients.filter((c) => Number(c.balance || 0) > 0.01).length,
-    [salesClients]
+    () =>
+      posScopedClients.filter((c) => getClientDisplayBalance(c.id, c.balance) > 0.01).length,
+    [posScopedClients, liveClientPendingMap, lockedPosInstance]
   );
 
   const selectedAbonoClient = useMemo(
-    () => salesClients.find((c) => c.id === abonoClientId) || null,
-    [salesClients, abonoClientId]
+    () => posScopedClients.find((c) => c.id === abonoClientId) || null,
+    [posScopedClients, abonoClientId]
   );
 
   const selectedAbonoClientPendingNotes = useMemo(
     () =>
       selectedAbonoClient
-        ? remissionNotes
-            .filter(
-              (n) => n.clientId === selectedAbonoClient.id && Number(n.balanceDue || 0) > 0.01
-            )
+        ? scopedRemissionNotes
+            .filter((n) => {
+              if (n.clientId !== selectedAbonoClient.id) return false;
+              const due =
+                n.paymentMethod === 'credito'
+                  ? Math.max(
+                      0,
+                      Number((Number(n.totalAmount || 0) - Number(n.paidAmount || 0)).toFixed(2))
+                    )
+                  : Number(n.balanceDue || 0);
+              return due > 0.01;
+            })
             .sort((a, b) => a.noteDate.localeCompare(b.noteDate))
         : [],
-    [remissionNotes, selectedAbonoClient]
+    [scopedRemissionNotes, selectedAbonoClient]
   );
 
   // Options & Admin Editor Modal state
@@ -228,12 +328,19 @@ export const PosView: React.FC = () => {
     setTimeout(() => setToast(null), 3500);
   };
 
-  // Sync default sales point if loaded asynchronously
+  // Sync & lock sales point for POS 1 / POS 2 or fallback default when loaded asynchronously
   useEffect(() => {
+    if (lockedPosInstance && lockedPosConfig) {
+      const targetId = lockedSalesPoint?.id || lockedPosConfig.defaultSalesPointId;
+      if (targetId && selectedSalesPointId !== targetId) {
+        setSelectedSalesPointId(targetId);
+      }
+      return;
+    }
     if (!selectedSalesPointId && salesPoints.length > 0) {
       setSelectedSalesPointId(salesPoints[0].id);
     }
-  }, [salesPoints, selectedSalesPointId]);
+  }, [lockedPosInstance, lockedPosConfig, lockedSalesPoint, salesPoints, selectedSalesPointId]);
 
   const activeProducts = useMemo(
     () =>
@@ -308,17 +415,17 @@ export const PosView: React.FC = () => {
     [cashReceivedNum, ticketTotal]
   );
 
-  // Today's sales notes for Corte de Caja badge & modal
+  // Today's sales notes for Corte de Caja badge & modal (strictly isolated per POS 1 / POS 2)
   const corteNotes = useMemo(() => {
-    return remissionNotes
+    return scopedRemissionNotes
       .filter((n) => n.noteDate === corteDate)
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-  }, [remissionNotes, corteDate]);
+  }, [scopedRemissionNotes, corteDate]);
 
   const todayNotesCount = useMemo(() => {
     const today = todayIso();
-    return remissionNotes.filter((n) => n.noteDate === today).length;
-  }, [remissionNotes]);
+    return scopedRemissionNotes.filter((n) => n.noteDate === today).length;
+  }, [scopedRemissionNotes]);
 
   const corteSummary = useMemo(() => {
     let totalAmount = 0;
@@ -378,6 +485,7 @@ export const PosView: React.FC = () => {
                 ...i,
                 quantity: i.quantity + qty,
                 unitPrice: overridePrice !== undefined ? unitPrice : i.unitPrice,
+                priceText: overridePrice !== undefined ? String(unitPrice) : i.priceText,
               }
             : i
         );
@@ -391,6 +499,7 @@ export const PosView: React.FC = () => {
           caliber: effectiveCal,
           quantity: qty,
           unitPrice,
+          priceText: String(unitPrice),
           imageSrc: meta.imageSrc,
           captureMode: prod.captureMode,
         },
@@ -410,11 +519,17 @@ export const PosView: React.FC = () => {
 
   const updateCartItemPrice = (key: string, rawVal: string) => {
     const cleaned = rawVal.replace(/[^0-9.]/g, '');
-    const parsed = parseFloat(cleaned);
+    const parts = cleaned.split('.');
+    const normalized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned;
+    const parsed = parseFloat(normalized);
     setCart((prev) =>
       prev.map((item) =>
         item.key === key
-          ? { ...item, unitPrice: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0 }
+          ? {
+              ...item,
+              priceText: normalized,
+              unitPrice: normalized !== '' && Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
+            }
           : item
       )
     );
@@ -428,6 +543,7 @@ export const PosView: React.FC = () => {
     setCart([]);
     setConfirmClearCart(false);
     setCashInput('');
+    setShowCreditAdvance(false);
     setSelectedClientId('');
     setCustomClientName('');
     setPaymentMethod('contado');
@@ -586,10 +702,11 @@ export const PosView: React.FC = () => {
     }, 120);
   };
 
-  // Generate next POS folio
+  // Generate next POS folio (distinct POS1- / POS2- prefix per market tablet)
   const generateNextPosFolio = (): string => {
     const year = new Date().getFullYear();
-    const prefix = `POS-${year}-`;
+    const code = lockedPosConfig ? lockedPosConfig.folioPrefix : 'POS';
+    const prefix = `${code}-${year}-`;
     let maxNum = 0;
     remissionNotes.forEach((n) => {
       if (n.folio?.startsWith(prefix)) {
@@ -612,7 +729,7 @@ export const PosView: React.FC = () => {
       selectedClient?.name || customClientName.trim() || 'Público General';
 
     if (paymentMethod === 'credito' && !selectedClient && !customClientName.trim()) {
-      showToast('Para venta a Crédito o Pago Parcial, selecciona o escribe el nombre del cliente.', 'error');
+      showToast('Para venta a Crédito, selecciona o escribe el nombre del cliente.', 'error');
       return;
     }
 
@@ -624,8 +741,15 @@ export const PosView: React.FC = () => {
       return;
     }
 
+    // Resolve active sales point (locked to POS 1 Mercado México or POS 2 Mercado Puebla when applicable)
+    const salesPoint =
+      lockedSalesPoint || salesPoints.find((sp) => sp.id === selectedSalesPointId);
+    const resolvedSalesPointId =
+      salesPoint?.id || lockedPosConfig?.defaultSalesPointId || '';
+    const resolvedSalesPointName =
+      salesPoint?.name || lockedPosConfig?.defaultSalesPointName || 'Punto de Venta POS';
+
     // If credit sale with a new typed client name, auto-register client so debt is linked to Cuentas por Cobrar
-    const salesPoint = salesPoints.find((sp) => sp.id === selectedSalesPointId);
     if (paymentMethod === 'credito' && !selectedClient && customClientName.trim()) {
       const existingByName = salesClients.find(
         (c) => c.name.trim().toLowerCase() === customClientName.trim().toLowerCase()
@@ -636,11 +760,11 @@ export const PosView: React.FC = () => {
         const createdCli = await saveSalesClient({
           name: customClientName.trim(),
           phone: '',
-          defaultSalesPointId: salesPoint?.id || '',
-          defaultSalesPointName: salesPoint?.name || 'Punto de Venta POS',
+          defaultSalesPointId: resolvedSalesPointId,
+          defaultSalesPointName: resolvedSalesPointName,
           creditLimit: 50000,
           balance: 0,
-          notes: 'Registrado automáticamente desde POS',
+          notes: `Registrado automáticamente desde ${lockedPosConfig ? lockedPosConfig.label : 'POS'}`,
           active: true,
         });
         if (createdCli.ok && createdCli.entry) {
@@ -649,7 +773,7 @@ export const PosView: React.FC = () => {
       }
     }
 
-    // Group cart items by productId into RemissionNoteRow[]
+    // Group cart items by productId into RemissionNoteRow[] preserving independent prices per size
     const rowsByProduct = new Map<string, RemissionNoteRow>();
     cart.forEach((item) => {
       const existing = rowsByProduct.get(item.productId);
@@ -663,6 +787,9 @@ export const PosView: React.FC = () => {
           chi: item.caliber === 'chi' ? item.quantity : 0,
           totalPackages: item.quantity,
           unitPrice: item.unitPrice,
+          priceLar: item.caliber === 'lar' || item.caliber === 'direct' ? item.unitPrice : 0,
+          priceMed: item.caliber === 'med' ? item.unitPrice : 0,
+          priceChi: item.caliber === 'chi' ? item.unitPrice : 0,
           subtotal: lineSub,
         });
       } else {
@@ -677,6 +804,12 @@ export const PosView: React.FC = () => {
           med,
           chi,
           totalPackages,
+          priceLar:
+            item.caliber === 'lar' || item.caliber === 'direct'
+              ? item.unitPrice
+              : existing.priceLar,
+          priceMed: item.caliber === 'med' ? item.unitPrice : existing.priceMed,
+          priceChi: item.caliber === 'chi' ? item.unitPrice : existing.priceChi,
           unitPrice:
             totalPackages > 0
               ? Number((subtotal / totalPackages).toFixed(2))
@@ -689,9 +822,9 @@ export const PosView: React.FC = () => {
     const rows = Array.from(rowsByProduct.values());
     const folio = generateNextPosFolio();
 
-    // Credit sales support an optional Anticipo / Pago Parcial entered in cashInput
+    // Credit sales default to $0 anticipo (100% pendiente) unless operator explicitly toggled & typed an anticipo
     const creditAdvance =
-      paymentMethod === 'credito'
+      paymentMethod === 'credito' && showCreditAdvance
         ? Math.min(ticketTotal, Math.max(0, Number(cashReceivedNum.toFixed(2))))
         : 0;
 
@@ -717,8 +850,8 @@ export const PosView: React.FC = () => {
     const res = await saveRemissionNote({
       folio,
       noteDate: todayIso(),
-      salesPointId: salesPoint?.id || '',
-      salesPointName: salesPoint?.name || 'Punto de Venta POS',
+      salesPointId: resolvedSalesPointId,
+      salesPointName: resolvedSalesPointName,
       clientId: selectedClient?.id || '',
       clientName: resolvedClientName,
       clientPhone: selectedClient?.phone || '',
@@ -735,12 +868,12 @@ export const PosView: React.FC = () => {
       deductsInventory: true,
       notes:
         paymentMethod === 'contado'
-          ? `Venta POS Efectivo · Recibido ${fmtMoney(effectiveCashReceived)} · Cambio ${fmtMoney(effectiveChange)}`
+          ? `Venta ${lockedPosConfig ? lockedPosConfig.shortLabel : 'POS'} Efectivo · Recibido ${fmtMoney(effectiveCashReceived)} · Cambio ${fmtMoney(effectiveChange)}`
           : paymentMethod === 'deposito'
-          ? 'Venta POS Tarjeta / SPEI'
+          ? `Venta ${lockedPosConfig ? lockedPosConfig.shortLabel : 'POS'} Transferencia`
           : paidAmount > 0
-          ? `Venta POS Pago Parcial · Anticipo ${fmtMoney(paidAmount)} · Saldo pendiente ${fmtMoney(balanceDue)}`
-          : 'Venta POS a Crédito (100% pendiente)',
+          ? `Venta ${lockedPosConfig ? lockedPosConfig.shortLabel : 'POS'} Crédito con Anticipo ${fmtMoney(paidAmount)} · Saldo pendiente ${fmtMoney(balanceDue)}`
+          : `Venta ${lockedPosConfig ? lockedPosConfig.shortLabel : 'POS'} a Crédito (100% pendiente)`,
     });
     setIsCheckingOut(false);
 
@@ -776,7 +909,7 @@ export const PosView: React.FC = () => {
       n.paymentMethod === 'contado'
         ? 'Efectivo'
         : n.paymentMethod === 'deposito'
-        ? 'Tarjeta / SPEI'
+        ? 'Transferencia'
         : 'Crédito';
     const lines = n.rows.map((r) => {
       const parts: string[] = [];
@@ -840,7 +973,10 @@ export const PosView: React.FC = () => {
   ];
 
   const activeSalesPointName =
-    salesPoints.find((sp) => sp.id === selectedSalesPointId)?.name || 'Punto de Venta';
+    lockedSalesPoint?.name ||
+    lockedPosConfig?.defaultSalesPointName ||
+    salesPoints.find((sp) => sp.id === selectedSalesPointId)?.name ||
+    'Punto de Venta';
 
   return (
     <>
@@ -885,6 +1021,12 @@ export const PosView: React.FC = () => {
                 )}
                 <span>{isFullAdmin ? 'Volver al Panel' : 'Mi Panel'}</span>
               </button>
+            )}
+            {lockedPosConfig && (
+              <span className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#C3A25D]/70 text-[#5C1125] text-xs sm:text-sm font-black shadow-2xs truncate">
+                <MapPin className="w-4 h-4 text-[#535B28] shrink-0" />
+                <span className="truncate">{lockedPosConfig.label}</span>
+              </span>
             )}
           </div>
 
@@ -1081,10 +1223,19 @@ export const PosView: React.FC = () => {
                             </span>
                           )}
 
-                          {/* High-contrast Price Tag (bottom-right) */}
-                          <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-xl bg-[#000000]/85 text-white text-sm sm:text-base font-black tabular-nums shadow-md">
-                            {fmtMoney(price)}
-                          </span>
+                          {/* Clickable High-contrast Price Tag — Tap to customize price for this customer */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openOptionsModal(prod, 'sell');
+                            }}
+                            title="Cambiar precio para esta venta"
+                            className="absolute bottom-2 right-2 px-2.5 py-1.5 rounded-xl bg-[#000000]/85 hover:bg-[#5C1125] text-white text-sm sm:text-base font-black tabular-nums shadow-md flex items-center gap-1.5 cursor-pointer transition touch-manipulation"
+                          >
+                            <span>{fmtMoney(price)}</span>
+                            <Edit3 className="w-3.5 h-3.5 text-[#C3A25D] shrink-0" />
+                          </button>
                         </div>
 
                         {/* Minimal Card Footer: Name + Single Clean Action */}
@@ -1287,12 +1438,15 @@ export const PosView: React.FC = () => {
                   className="w-full h-11 px-3 rounded-xl bg-[#FAF8F5] border border-stone-300 text-sm font-bold text-[#000000] focus:outline-none focus:border-[#5C1125] cursor-pointer truncate"
                 >
                   <option value="">Público General</option>
-                  {salesClients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.balance > 0 ? ` (Debe ${fmtMoney(c.balance)})` : ''}
-                    </option>
-                  ))}
+                  {posScopedClients.map((c) => {
+                    const bal = getClientDisplayBalance(c.id, c.balance);
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {bal > 0.01 ? ` (Debe ${fmtMoney(bal)})` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
                 {!selectedClientId && (
                   <input
@@ -1356,20 +1510,30 @@ export const PosView: React.FC = () => {
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-100">
-                      {/* Editable Unit Price */}
-                      <div className="flex items-center text-sm font-extrabold text-stone-700">
-                        <span className="mr-1">$</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={item.unitPrice}
-                          onChange={(e) =>
-                            updateCartItemPrice(item.key, e.target.value)
-                          }
-                          aria-label={`Precio unitario ${item.productName}`}
-                          className="w-20 h-10 px-2 rounded-xl border border-stone-300 bg-[#FAF8F5] text-sm sm:text-base font-black tabular-nums text-[#000000] focus:outline-none focus:border-[#5C1125]"
-                        />
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-100">
+                      {/* Clearly Labeled Editable Unit Price per Customer */}
+                      <div className="flex flex-col">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#5C1125] flex items-center gap-1 mb-0.5">
+                          <Edit3 className="w-3 h-3 text-[#C3A25D]" />
+                          <span>Precio c/u</span>
+                        </span>
+                        <div className="relative flex items-center">
+                          <span className="pointer-events-none absolute left-2.5 text-sm font-black text-stone-500">
+                            $
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={item.priceText ?? String(item.unitPrice)}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) =>
+                              updateCartItemPrice(item.key, e.target.value)
+                            }
+                            aria-label={`Precio unitario ${item.productName}`}
+                            placeholder="0"
+                            className="w-24 h-11 pl-6 pr-2 rounded-xl border-2 border-[#C3A25D] bg-[#fcfaf4] text-base font-black tabular-nums text-[#000000] focus:outline-none focus:border-[#5C1125] focus:bg-white"
+                          />
+                        </div>
                       </div>
 
                       {/* Large Accessible Qty Stepper */}
@@ -1429,7 +1593,10 @@ export const PosView: React.FC = () => {
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod('contado')}
+                  onClick={() => {
+                    setPaymentMethod('contado');
+                    setShowCreditAdvance(false);
+                  }}
                   className={`min-h-[48px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-sm font-black border-2 transition cursor-pointer whitespace-nowrap touch-manipulation ${
                     paymentMethod === 'contado'
                       ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-xs'
@@ -1441,19 +1608,27 @@ export const PosView: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod('deposito')}
-                  className={`min-h-[48px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-sm font-black border-2 transition cursor-pointer whitespace-nowrap touch-manipulation ${
+                  onClick={() => {
+                    setPaymentMethod('deposito');
+                    setShowCreditAdvance(false);
+                    setCashInput('');
+                  }}
+                  className={`min-h-[48px] flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-xs sm:text-sm font-black border-2 transition cursor-pointer whitespace-nowrap touch-manipulation ${
                     paymentMethod === 'deposito'
                       ? 'bg-[#5C1125] text-white border-[#5C1125] shadow-xs'
                       : 'bg-white text-[#000000] border-stone-300 hover:border-[#5C1125]'
                   }`}
                 >
-                  <CreditCard className="w-5 h-5 shrink-0" />
-                  <span>Tarjeta</span>
+                  <CreditCard className="w-4 h-4 shrink-0" />
+                  <span>Transferencia</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod('credito')}
+                  onClick={() => {
+                    setPaymentMethod('credito');
+                    setCashInput('');
+                    setShowCreditAdvance(false);
+                  }}
                   className={`min-h-[48px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-sm font-black border-2 transition cursor-pointer whitespace-nowrap touch-manipulation ${
                     paymentMethod === 'credito'
                       ? 'bg-[#535B28] text-white border-[#535B28] shadow-xs'
@@ -1465,47 +1640,81 @@ export const PosView: React.FC = () => {
                 </button>
               </div>
 
-              {/* Quick Bills + Exact Cash Button */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs sm:text-sm font-extrabold text-stone-700">
-                    {paymentMethod === 'credito'
-                      ? 'Anticipo (opcional):'
-                      : 'Billete recibido:'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (paymentMethod === 'credito') {
-                        setCashInput('');
-                      } else {
-                        setPaymentMethod('contado');
-                        setCashInput(ticketTotal > 0 ? String(ticketTotal) : '');
-                      }
-                    }}
-                    className="min-h-[38px] px-3 py-1 rounded-xl bg-[#f7f8f2] hover:bg-[#e8eed4] border border-[#535B28] text-[#535B28] text-xs sm:text-sm font-black cursor-pointer tabular-nums touch-manipulation"
-                  >
-                    {paymentMethod === 'credito'
-                      ? 'Sin anticipo ($0)'
-                      : `Pago Exacto`}
-                  </button>
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {QUICK_BILLS.map((bill) => (
+              {/* Payment Controls: Foolproof Credit Mode vs Cash Quick Bills */}
+              {paymentMethod === 'credito' ? (
+                <div className="space-y-2 rounded-2xl border-2 border-amber-400/80 bg-amber-50/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-black text-amber-900">
+                      Venta a Crédito (Queda Pendiente en Cobranza)
+                    </span>
                     <button
-                      key={bill}
                       type="button"
                       onClick={() => {
-                        if (paymentMethod === 'deposito') setPaymentMethod('contado');
-                        setCashInput(String(bill));
+                        setShowCreditAdvance((prev) => {
+                          if (prev) setCashInput('');
+                          return !prev;
+                        });
                       }}
-                      className="min-h-[46px] py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#f8f2e2] border border-[#C3A25D] text-[#000000] text-sm sm:text-base font-black tabular-nums transition active:scale-95 cursor-pointer touch-manipulation"
+                      className="min-h-[36px] px-2.5 py-1 rounded-xl bg-white hover:bg-amber-100 border border-amber-400 text-amber-900 text-xs font-extrabold cursor-pointer shrink-0 touch-manipulation"
                     >
-                      ${bill}
+                      {showCreditAdvance ? 'Sin anticipo ($0)' : '+ Registrar anticipo'}
                     </button>
-                  ))}
+                  </div>
+
+                  {showCreditAdvance ? (
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-amber-900">
+                        Monto de anticipo recibido hoy ($ MXN):
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={cashInput}
+                        onChange={(e) => setCashInput(e.target.value.replace(/[^0-9.]/g, ''))}
+                        placeholder="0.00"
+                        className="w-full h-11 px-3 rounded-xl bg-white border-2 border-amber-400 text-lg font-black text-[#000000] tabular-nums"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-xs font-semibold text-amber-800">
+                      Se guardará con saldo <strong>100% pendiente ({fmtMoney(ticketTotal)})</strong> a nombre del cliente seleccionado.
+                    </p>
+                  )}
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-extrabold text-stone-700">
+                      Billete recibido:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethod('contado');
+                        setCashInput(ticketTotal > 0 ? String(ticketTotal) : '');
+                      }}
+                      className="min-h-[38px] px-3 py-1 rounded-xl bg-[#f7f8f2] hover:bg-[#e8eed4] border border-[#535B28] text-[#535B28] text-xs sm:text-sm font-black cursor-pointer tabular-nums touch-manipulation"
+                    >
+                      Pago Exacto
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {QUICK_BILLS.map((bill) => (
+                      <button
+                        key={bill}
+                        type="button"
+                        onClick={() => {
+                          if (paymentMethod === 'deposito') setPaymentMethod('contado');
+                          setCashInput(String(bill));
+                        }}
+                        className="min-h-[46px] py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#f8f2e2] border border-[#C3A25D] text-[#000000] text-sm sm:text-base font-black tabular-nums transition active:scale-95 cursor-pointer touch-manipulation"
+                      >
+                        ${bill}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Oversized RECIBIDO & CAMBIO A ENTREGAR Readout */}
               <div
@@ -1514,6 +1723,8 @@ export const PosView: React.FC = () => {
                     ? 'border-[#5C1125] bg-[#fbf2f4]'
                     : paymentMethod === 'contado' && changeDue >= 0 && ticketTotal > 0
                     ? 'border-[#535B28] bg-[#f7f8f2]'
+                    : paymentMethod === 'credito'
+                    ? 'border-amber-500 bg-amber-50/70'
                     : 'border-stone-300 bg-[#FAF8F5]'
                 }`}
               >
@@ -1522,7 +1733,7 @@ export const PosView: React.FC = () => {
                     {paymentMethod === 'contado'
                       ? 'RECIBIDO'
                       : paymentMethod === 'deposito'
-                      ? 'TARJETA'
+                      ? 'TRANSFERENCIA'
                       : 'ANTICIPO'}
                   </span>
                   <span className="text-xl sm:text-2xl font-black text-[#000000] tabular-nums">
@@ -1530,7 +1741,11 @@ export const PosView: React.FC = () => {
                       ? fmtMoney(cashReceivedNum)
                       : paymentMethod === 'deposito'
                       ? fmtMoney(ticketTotal)
-                      : fmtMoney(Math.min(ticketTotal, Math.max(0, cashReceivedNum)))}
+                      : fmtMoney(
+                          showCreditAdvance
+                            ? Math.min(ticketTotal, Math.max(0, cashReceivedNum))
+                            : 0
+                        )}
                   </span>
                 </div>
 
@@ -1551,7 +1766,7 @@ export const PosView: React.FC = () => {
                         ? 'CAMBIO'
                         : 'FALTAN'
                       : paymentMethod === 'credito'
-                      ? 'QUEDA A DEBER'
+                      ? 'SALDO PENDIENTE'
                       : 'EXACTO'}
                   </span>
                   <span
@@ -1571,7 +1786,10 @@ export const PosView: React.FC = () => {
                       ? fmtMoney(
                           Math.max(
                             0,
-                            ticketTotal - Math.min(ticketTotal, Math.max(0, cashReceivedNum))
+                            ticketTotal -
+                              (showCreditAdvance
+                                ? Math.min(ticketTotal, Math.max(0, cashReceivedNum))
+                                : 0)
                           )
                         )
                       : fmtMoney(ticketTotal)}
@@ -1579,42 +1797,44 @@ export const PosView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Large Touch Numeric Keypad */}
-              <div className="grid grid-cols-3 gap-1.5">
-                {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map((digit) => (
+              {/* Large Touch Numeric Keypad (shown for Cash or when Credit Anticipo is enabled) */}
+              {(paymentMethod !== 'credito' || showCreditAdvance) && (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map((digit) => (
+                    <button
+                      key={digit}
+                      type="button"
+                      onClick={() => handleKeypadPress(digit)}
+                      className="min-h-[48px] py-2 rounded-xl text-xl font-black tabular-nums transition active:scale-95 cursor-pointer border-2 bg-white hover:bg-[#FAF8F5] text-[#000000] border-stone-300 touch-manipulation"
+                    >
+                      {digit}
+                    </button>
+                  ))}
                   <button
-                    key={digit}
                     type="button"
-                    onClick={() => handleKeypadPress(digit)}
+                    onClick={() => handleKeypadPress('C')}
+                    className="min-h-[48px] py-2 rounded-xl text-sm sm:text-base font-black transition active:scale-95 cursor-pointer border-2 bg-[#000000] hover:bg-stone-800 text-white border-[#000000] touch-manipulation"
+                  >
+                    Limpiar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleKeypadPress('0')}
                     className="min-h-[48px] py-2 rounded-xl text-xl font-black tabular-nums transition active:scale-95 cursor-pointer border-2 bg-white hover:bg-[#FAF8F5] text-[#000000] border-stone-300 touch-manipulation"
                   >
-                    {digit}
+                    0
                   </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => handleKeypadPress('C')}
-                  className="min-h-[48px] py-2 rounded-xl text-sm sm:text-base font-black transition active:scale-95 cursor-pointer border-2 bg-[#000000] hover:bg-stone-800 text-white border-[#000000] touch-manipulation"
-                >
-                  Limpiar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleKeypadPress('0')}
-                  className="min-h-[48px] py-2 rounded-xl text-xl font-black tabular-nums transition active:scale-95 cursor-pointer border-2 bg-white hover:bg-[#FAF8F5] text-[#000000] border-stone-300 touch-manipulation"
-                >
-                  0
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleKeypadPress('BACKSPACE')}
-                  aria-label="Borrar último número"
-                  className="min-h-[48px] py-2 rounded-xl text-sm sm:text-base font-black transition active:scale-95 cursor-pointer border-2 bg-stone-200 hover:bg-stone-300 text-[#000000] border-stone-300 flex items-center justify-center gap-1 touch-manipulation"
-                >
-                  <Delete className="w-5 h-5" />
-                  <span>Borrar</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => handleKeypadPress('BACKSPACE')}
+                    aria-label="Borrar último número"
+                    className="min-h-[48px] py-2 rounded-xl text-sm sm:text-base font-black transition active:scale-95 cursor-pointer border-2 bg-stone-200 hover:bg-stone-300 text-[#000000] border-stone-300 flex items-center justify-center gap-1 touch-manipulation"
+                  >
+                    <Delete className="w-5 h-5" />
+                    <span>Borrar</span>
+                  </button>
+                </div>
+              )}
 
               {/* Giant Primary Checkout CTA */}
               <button
@@ -1669,27 +1889,36 @@ export const PosView: React.FC = () => {
             </div>
 
             <div className="p-5 space-y-3 overflow-y-auto">
-              {/* Punto de Venta Selector */}
+              {/* Punto de Venta Selector (locked when running POS 1 or POS 2 instance) */}
               <div className="space-y-1.5">
                 <label className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-stone-600">
                   <MapPin className="w-4 h-4 text-[#5C1125]" />
-                  <span>Punto de Venta</span>
+                  <span>{lockedPosConfig ? 'Sucursal Asignada (Exclusiva)' : 'Punto de Venta'}</span>
                 </label>
-                <select
-                  value={selectedSalesPointId}
-                  onChange={(e) => setSelectedSalesPointId(e.target.value)}
-                  className="w-full h-12 px-3 rounded-xl bg-[#FAF8F5] border-2 border-stone-300 text-base font-extrabold text-[#000000] focus:outline-none focus:border-[#5C1125] cursor-pointer"
-                >
-                  {salesPoints.length === 0 ? (
-                    <option value="">Punto de Venta General</option>
-                  ) : (
-                    salesPoints.map((sp) => (
-                      <option key={sp.id} value={sp.id}>
-                        {sp.name}
-                      </option>
-                    ))
-                  )}
-                </select>
+                {lockedPosConfig ? (
+                  <div className="w-full px-3.5 py-3 rounded-xl bg-[#fbf2f4] border-2 border-[#C3A25D] text-sm font-black text-[#5C1125] flex items-center justify-between gap-2">
+                    <span>{activeSalesPointName}</span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#5C1125] text-white text-[10px] font-black uppercase">
+                      {lockedPosConfig.folioPrefix}
+                    </span>
+                  </div>
+                ) : (
+                  <select
+                    value={selectedSalesPointId}
+                    onChange={(e) => setSelectedSalesPointId(e.target.value)}
+                    className="w-full h-12 px-3 rounded-xl bg-[#FAF8F5] border-2 border-stone-300 text-base font-extrabold text-[#000000] focus:outline-none focus:border-[#5C1125] cursor-pointer"
+                  >
+                    {salesPoints.length === 0 ? (
+                      <option value="">Punto de Venta General</option>
+                    ) : (
+                      salesPoints.map((sp) => (
+                        <option key={sp.id} value={sp.id}>
+                          {sp.name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                )}
               </div>
 
               {/* Abonos */}
@@ -1697,8 +1926,10 @@ export const PosView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setShowPosMenu(false);
-                  const firstDebtor = salesClients.find((c) => Number(c.balance || 0) > 0.01);
-                  setAbonoClientId(firstDebtor?.id || salesClients[0]?.id || '');
+                  const firstDebtor = posScopedClients.find(
+                    (c) => getClientDisplayBalance(c.id, c.balance) > 0.01
+                  );
+                  setAbonoClientId(firstDebtor?.id || posScopedClients[0]?.id || '');
                   setAbonoNoteId('');
                   setAbonoType('abono');
                   setAbonoMethod('efectivo');
@@ -1821,9 +2052,14 @@ export const PosView: React.FC = () => {
             <div className="shrink-0 px-5 py-3.5 bg-[#5C1125] text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-[#C3A25D]" />
-                <h3 className="text-sm font-black uppercase tracking-wide">
-                  {optionsProduct.name}
-                </h3>
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wide leading-tight">
+                    {optionsProduct.name}
+                  </h3>
+                  <p className="text-[11px] text-[#d6be83] font-semibold">
+                    Ajusta precio y cantidad para esta venta
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -1845,7 +2081,7 @@ export const PosView: React.FC = () => {
                       : 'text-stone-500 hover:text-stone-800'
                   }`}
                 >
-                  Agregar al Ticket
+                  Precio para esta Venta
                 </button>
                 <button
                   type="button"
@@ -2241,7 +2477,7 @@ export const PosView: React.FC = () => {
                 </div>
                 <div className="p-3 rounded-xl bg-stone-50 border border-stone-200">
                   <span className="text-[10px] font-extrabold uppercase text-stone-600">
-                    Tarjeta / SPEI
+                    Transferencia
                   </span>
                   <p className="text-lg font-black text-[#000000] tabular-nums mt-0.5">
                     {fmtMoney(corteSummary.cardAmount)}
@@ -2286,7 +2522,7 @@ export const PosView: React.FC = () => {
                             {note.paymentMethod === 'contado'
                               ? 'Efectivo'
                               : note.paymentMethod === 'deposito'
-                              ? 'Tarjeta / SPEI'
+                              ? 'Transferencia'
                               : 'Crédito'}
                           </span>
                         </div>
@@ -2476,13 +2712,20 @@ export const PosView: React.FC = () => {
                       className="w-full px-3 py-2.5 border border-stone-300 rounded-xl text-xs sm:text-sm font-bold bg-white"
                     >
                       <option value="">Selecciona un cliente...</option>
-                      {[...salesClients]
-                        .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} — Saldo: {fmtMoney(c.balance)}
-                          </option>
-                        ))}
+                      {[...posScopedClients]
+                        .sort(
+                          (a, b) =>
+                            getClientDisplayBalance(b.id, b.balance) -
+                            getClientDisplayBalance(a.id, a.balance)
+                        )
+                        .map((c) => {
+                          const bal = getClientDisplayBalance(c.id, c.balance);
+                          return (
+                            <option key={c.id} value={c.id}>
+                              {c.name} — Saldo: {fmtMoney(bal)}
+                            </option>
+                          );
+                        })}
                     </select>
                   </div>
 
@@ -2493,7 +2736,12 @@ export const PosView: React.FC = () => {
                           Saldo Pendiente Actual
                         </span>
                         <span className="text-lg font-black text-[#5C1125] tabular-nums">
-                          {fmtMoney(selectedAbonoClient.balance)}
+                          {fmtMoney(
+                            getClientDisplayBalance(
+                              selectedAbonoClient.id,
+                              selectedAbonoClient.balance
+                            )
+                          )}
                         </span>
                       </div>
                       <span className="text-xs font-bold text-stone-600">
@@ -2515,8 +2763,14 @@ export const PosView: React.FC = () => {
                           const targetNote = selectedAbonoClientPendingNotes.find(
                             (n) => n.id === nid
                           );
+                          const fallbackBal = selectedAbonoClient
+                            ? getClientDisplayBalance(
+                                selectedAbonoClient.id,
+                                selectedAbonoClient.balance
+                              )
+                            : 0;
                           setAbonoAmountStr(
-                            String(targetNote ? targetNote.balanceDue : selectedAbonoClient?.balance || '')
+                            String(targetNote ? targetNote.balanceDue : fallbackBal || '')
                           );
                         }
                       }}
@@ -2547,8 +2801,12 @@ export const PosView: React.FC = () => {
                             const targetNote = selectedAbonoClientPendingNotes.find(
                               (n) => n.id === abonoNoteId
                             );
+                            const fallbackBal = getClientDisplayBalance(
+                              selectedAbonoClient.id,
+                              selectedAbonoClient.balance
+                            );
                             setAbonoAmountStr(
-                              String(targetNote ? targetNote.balanceDue : selectedAbonoClient.balance)
+                              String(targetNote ? targetNote.balanceDue : fallbackBal)
                             );
                           }
                         }}
@@ -2672,9 +2930,9 @@ export const PosView: React.FC = () => {
                   {printReceiptData.note.paymentMethod === 'contado'
                     ? 'EFECTIVO'
                     : printReceiptData.note.paymentMethod === 'deposito'
-                    ? 'TARJETA / SPEI'
+                    ? 'TRANSFERENCIA'
                     : printReceiptData.note.paymentStatus === 'parcial'
-                    ? 'PAGO PARCIAL'
+                    ? 'ANTICIPO / A CUENTA'
                     : 'CRÉDITO'}
                 </span>
               </div>
@@ -2693,7 +2951,7 @@ export const PosView: React.FC = () => {
               {printReceiptData.note.paymentMethod === 'credito' && (
                 <>
                   <div className="flex justify-between">
-                    <span>ANTICIPO / PAGADO:</span>
+                    <span>ANTICIPO / A CUENTA:</span>
                     <span>{fmtMoney(printReceiptData.note.paidAmount)}</span>
                   </div>
                   <div className="flex justify-between font-bold">
@@ -2732,7 +2990,7 @@ export const PosView: React.FC = () => {
                 <span>{fmtMoney(corteSummary.cashAmount)}</span>
               </div>
               <div className="flex justify-between">
-                <span>TARJETA / SPEI:</span>
+                <span>TRANSFERENCIA:</span>
                 <span>{fmtMoney(corteSummary.cardAmount)}</span>
               </div>
               <div className="flex justify-between">
